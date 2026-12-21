@@ -85,9 +85,6 @@
             <h2 id="auth-panel-title">Sign In</h2>
             <div class="panel-top-actions">
               <button type="button" class="pill-mini-btn pwa-install-btn" hidden>Install App</button>
-              <button type="button" id="toggle-api-config-btn" class="pill-mini-btn" aria-expanded="false" aria-controls="api-config-drawer">
-                API Setup
-              </button>
             </div>
           </div>
 
@@ -95,17 +92,6 @@
             <button type="button" class="auth-tab active" data-auth-tab="signin" role="tab" aria-selected="true">Sign In</button>
             <button type="button" class="auth-tab" data-auth-tab="signup" role="tab" aria-selected="false">Sign Up</button>
             <button type="button" class="auth-tab" data-auth-tab="forgot" role="tab" aria-selected="false">Forgot PIN</button>
-          </div>
-
-          <div id="api-config-drawer" class="api-config-drawer" hidden>
-            <label for="api-url-input" class="field-label">Google Apps Script Web App URL</label>
-            <input type="url" id="api-url-input" class="field-input" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
-            <div class="api-config-actions">
-              <button type="button" id="save-api-url-btn" class="btn-dark-sm">Save URL</button>
-              <button type="button" id="test-api-btn" class="btn-soft-sm">Ping API</button>
-              <button type="button" id="setup-db-login-btn" class="btn-teal-sm">Setup Demo DB</button>
-            </div>
-            <p id="api-config-status" class="helper-text">Saved locally in your browser. Zero family data is stored in this static app.</p>
           </div>
 
           <form id="login-form" novalidate>
@@ -147,42 +133,66 @@
             </p>
           </form>
 
-          <!-- SIGN UP FORM (Creates PENDING least-privilege account for ADMIN approval) -->
-          <form id="signup-form" novalidate hidden>
-            <div class="field-group">
-              <label for="su-fullname" class="field-label">Full Name *</label>
-              <input type="text" id="su-fullname" class="field-input" placeholder="e.g. Ananya Mehta" required>
-            </div>
-            <div class="field-group">
-              <label for="su-username" class="field-label">Username * (3&ndash;24 chars)</label>
-              <input type="text" id="su-username" class="field-input" placeholder="e.g. ananya" autocomplete="username" required>
-            </div>
-            <div class="field-group">
-              <label for="su-email" class="field-label">Email * (for PIN recovery)</label>
-              <input type="email" id="su-email" class="field-input" placeholder="you@example.com" autocomplete="email" required>
-            </div>
-            <div class="field-group">
-              <label for="su-role" class="field-label">Requested Role</label>
-              <select id="su-role" class="field-select">
-                <option value="CO_CAREGIVER">Co-Caregiver (Sibling / Spouse)</option>
-                <option value="PARENT">Parent (Senior Parent Mode)</option>
-                <option value="ATTENDANT">Attendant (Local Nurse / Helper)</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label for="su-pin" class="field-label">Choose PIN / Password * (min 4)</label>
-              <input type="password" id="su-pin" class="field-input" minlength="4" maxlength="16" placeholder="Min 4 characters" autocomplete="new-password" required>
-            </div>
-            <p class="helper-text" style="margin-bottom:10px;">
-              For family privacy, new accounts start as <strong>Pending Approval</strong> until your Family Admin approves them.
-            </p>
-            <p id="signup-error" class="error-banner" role="alert" hidden></p>
-            <p id="signup-success" class="success-banner" role="status" hidden></p>
-            <button type="submit" id="signup-submit-btn" class="cta-pill-dark w-full">
-              <span>Request Account</span>
-              <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
-            </button>
-          </form>
+          <!-- SIGN UP FORM (Multi-Family: Create New Family OR Join Existing via Code + Email OTP) -->
+          <div id="signup-panel" hidden>
+            <form id="signup-form" novalidate>
+              <div class="field-group">
+                <label for="su-family-mode" class="field-label">Account Type *</label>
+                <select id="su-family-mode" class="field-select">
+                  <option value="create">Create New Private Family (I am Admin)</option>
+                  <option value="join">Join Existing Family (I have a Join Code)</option>
+                </select>
+              </div>
+              <div class="field-group" id="su-family-name-group">
+                <label for="su-family-name" class="field-label">Family Name *</label>
+                <input type="text" id="su-family-name" class="field-input" placeholder="e.g. Sharma Family Care">
+              </div>
+              <div class="field-group" id="su-join-code-group" hidden>
+                <label for="su-join-code" class="field-label">Family Join Code *</label>
+                <input type="text" id="su-join-code" class="field-input" placeholder="e.g. CB-7K3P" style="text-transform:uppercase;">
+              </div>
+              <div class="field-group" id="su-role-group" hidden>
+                <label for="su-role" class="field-label">Your Role in Family</label>
+                <select id="su-role" class="field-select">
+                  <option value="CO_CAREGIVER">Co-Caregiver (Sibling / Spouse)</option>
+                  <option value="PARENT">Parent (Senior Parent Mode)</option>
+                  <option value="ATTENDANT">Attendant (Local Nurse / Helper)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="su-fullname" class="field-label">Full Name *</label>
+                <input type="text" id="su-fullname" class="field-input" placeholder="e.g. Ananya Sharma" required>
+              </div>
+              <div class="field-group">
+                <label for="su-username" class="field-label">Username * (3&ndash;24 chars)</label>
+                <input type="text" id="su-username" class="field-input" placeholder="e.g. ananya" autocomplete="username" required>
+              </div>
+              <div class="field-group">
+                <label for="su-email" class="field-label">Email * (6-digit code will be sent here)</label>
+                <input type="email" id="su-email" class="field-input" placeholder="you@example.com" autocomplete="email" required>
+              </div>
+              <div class="field-group">
+                <label for="su-pin" class="field-label">Choose PIN / Password * (min 4)</label>
+                <input type="password" id="su-pin" class="field-input" minlength="4" maxlength="16" placeholder="Min 4 characters" autocomplete="new-password" required>
+              </div>
+              <p id="signup-error" class="error-banner" role="alert" hidden></p>
+              <p id="signup-success" class="success-banner" role="status" hidden></p>
+              <button type="submit" id="signup-submit-btn" class="cta-pill-dark w-full">
+                <span>Send Verification Code</span>
+                <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
+              </button>
+            </form>
+
+            <form id="signup-verify-form" novalidate hidden style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border-hairline);">
+              <div class="field-group">
+                <label for="su-otp" class="field-label">Enter 6-Digit Email Verification Code *</label>
+                <input type="text" id="su-otp" class="field-input pin-display" inputmode="numeric" maxlength="6" placeholder="123456" required>
+              </div>
+              <button type="submit" id="su-verify-btn" class="btn-emerald-sm w-full" style="padding:10px 16px;">
+                Verify Email &amp; Activate Account
+              </button>
+            </form>
+          </div>
 
           <!-- FORGOT PIN / PASSWORD FORM (2-Step Email OTP) -->
           <div id="forgot-panel" hidden>
@@ -708,6 +718,17 @@
                   <span>Add User</span>
                   <span class="cta-circle-arrow" aria-hidden="true">+</span>
                 </button>
+              </div>
+            </div>
+
+            <div class="surface-card" style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+              <div>
+                <h3 style="margin-bottom:4px;">Family Join Code</h3>
+                <p class="helper-text">Share this private code with your parents, siblings, or attendant so they can join only your family during Sign Up.</p>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span id="family-join-code-badge" class="pill-tag badge-taken" style="font-size:15px; letter-spacing:0.12em; padding:7px 14px;">CB-DEMO</span>
+                <button type="button" id="copy-join-code-btn" class="btn-soft-sm">Copy Code</button>
               </div>
             </div>
 

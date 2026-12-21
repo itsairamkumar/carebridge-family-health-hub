@@ -635,6 +635,7 @@
     state.activeParentId = 'ALL';
     state.usersCache = [];
     state.auditCache = [];
+    state.familyInfo = null;
     state.data = {
       today: new Date().toISOString().slice(0, 10),
       settings: {}, parents: [], medicines: [], todayChecklist: [],
@@ -2086,6 +2087,7 @@
     try {
       const res = await apiCall('get_users', {});
       if (res && res.success) {
+        state.familyInfo = res.family || null;
         state.usersCache = res.users || [];
         state.auditCache = res.auditLogs || [];
         renderUsersTable();
@@ -2096,6 +2098,10 @@
   }
 
   function renderUsersTable() {
+    const codeBadge = document.getElementById('family-join-code-badge');
+    const famCode = (state.familyInfo && state.familyInfo.joinCode) ||
+      (state.data.settings && state.data.settings.family_join_code) || 'CB-DEMO';
+    if (codeBadge) codeBadge.textContent = famCode;
     const tbody = document.getElementById('users-table-body');
     tbody.innerHTML = state.usersCache.map((u) => {
       const statusBadgeClass = u.Status === 'ACTIVE' ? 'badge-taken' : (u.Status === 'PENDING' ? 'badge-refill' : 'badge-oos');
@@ -2564,40 +2570,53 @@
     window.addEventListener('offline', () => { state.isOnline = false; updateSyncStatusUI(); });
     document.getElementById('pending-sync-pill').addEventListener('click', flushOfflineQueue);
 
-    // API Setup drawer on login
-    document.getElementById('toggle-api-config-btn').addEventListener('click', (e) => {
-      const drawer = document.getElementById('api-config-drawer');
-      drawer.hidden = !drawer.hidden;
-      e.currentTarget.setAttribute('aria-expanded', String(!drawer.hidden));
-    });
-    document.getElementById('save-api-url-btn').addEventListener('click', () => {
-      const val = document.getElementById('api-url-input').value.trim();
-      state.apiUrl = val;
-      localStorage.setItem(STORAGE_KEYS.API_URL, val);
-      document.getElementById('api-config-status').textContent = val ? 'Web App URL saved locally.' : 'Cleared API URL.';
-      showToast('API URL saved.', 'success');
-    });
-    document.getElementById('test-api-btn').addEventListener('click', async () => {
-      try {
-        const res = await apiCall('health', {}, { ignoreAuthExpiry: true });
-        document.getElementById('api-config-status').textContent =
-          `Connected! (${state.lastLatencyMs}ms) • Initialized: ${res.initialized ? 'Yes' : 'Needs Setup'}`;
-      } catch (err) {
-        document.getElementById('api-config-status').textContent = 'Error: ' + err.message;
-      }
-    });
-    document.getElementById('setup-db-login-btn').addEventListener('click', async () => {
-      try {
-        const res = await apiCall('setup', {}, { ignoreAuthExpiry: true });
-        if (res && res.success) {
-          document.getElementById('api-config-status').textContent = 'Setup complete! Demo accounts are ready.';
-          showToast('Demo DB initialized in Google Sheets!', 'success');
-        } else throw new Error(res.error);
-      } catch (err) {
-        document.getElementById('api-config-status').textContent = 'Setup note: ' + err.message;
-        showToast(err.message, 'error');
-      }
-    });
+    // Bind API Setup listeners only if present (removed from public UI)
+    const apiToggleBtn = document.getElementById('toggle-api-config-btn');
+    if (apiToggleBtn) {
+      apiToggleBtn.addEventListener('click', (e) => {
+        const drawer = document.getElementById('api-config-drawer');
+        if (!drawer) return;
+        drawer.hidden = !drawer.hidden;
+        e.currentTarget.setAttribute('aria-expanded', String(!drawer.hidden));
+      });
+    }
+    const saveApiBtn = document.getElementById('save-api-url-btn');
+    if (saveApiBtn) {
+      saveApiBtn.addEventListener('click', () => {
+        const val = document.getElementById('api-url-input').value.trim();
+        state.apiUrl = val;
+        localStorage.setItem(STORAGE_KEYS.API_URL, val);
+        document.getElementById('api-config-status').textContent = val ? 'Web App URL saved locally.' : 'Cleared API URL.';
+        showToast('API URL saved.', 'success');
+      });
+    }
+    const testApiBtn = document.getElementById('test-api-btn');
+    if (testApiBtn) {
+      testApiBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiCall('health', {}, { ignoreAuthExpiry: true });
+          document.getElementById('api-config-status').textContent =
+            `Connected! (${state.lastLatencyMs}ms) • Initialized: ${res.initialized ? 'Yes' : 'Needs Setup'}`;
+        } catch (err) {
+          document.getElementById('api-config-status').textContent = 'Error: ' + err.message;
+        }
+      });
+    }
+    const setupLoginBtn = document.getElementById('setup-db-login-btn');
+    if (setupLoginBtn) {
+      setupLoginBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiCall('setup', {}, { ignoreAuthExpiry: true });
+          if (res && res.success) {
+            document.getElementById('api-config-status').textContent = 'Setup complete! Demo accounts are ready.';
+            showToast('Demo DB initialized in Google Sheets!', 'success');
+          } else throw new Error(res.error);
+        } catch (err) {
+          document.getElementById('api-config-status').textContent = 'Setup note: ' + err.message;
+          showToast(err.message, 'error');
+        }
+      });
+    }
 
     // Demo role chips
     document.querySelectorAll('.role-chip').forEach((chip) => {
@@ -2632,7 +2651,7 @@
         btn.setAttribute('aria-selected', String(active));
       });
       document.getElementById('login-form').hidden = tab !== 'signin';
-      document.getElementById('signup-form').hidden = tab !== 'signup';
+      document.getElementById('signup-panel').hidden = tab !== 'signup';
       document.getElementById('forgot-panel').hidden = tab !== 'forgot';
       ['login-error', 'signup-error', 'signup-success', 'forgot-error', 'forgot-success'].forEach((id) => {
         const el = document.getElementById(id);
@@ -2643,7 +2662,19 @@
       btn.addEventListener('click', () => switchAuthTab(btn.getAttribute('data-auth-tab')));
     });
 
-    // Sign Up form
+    // Sign Up: Create New Family vs Join Existing Family toggle
+    const suModeSel = document.getElementById('su-family-mode');
+    if (suModeSel) {
+      suModeSel.addEventListener('change', () => {
+        const isJoin = suModeSel.value === 'join';
+        document.getElementById('su-family-name-group').hidden = isJoin;
+        document.getElementById('su-join-code-group').hidden = !isJoin;
+        document.getElementById('su-role-group').hidden = !isJoin;
+      });
+    }
+
+    // Sign Up Step 1: Send 6-digit email verification code
+    let pendingSignupEmail = '';
     document.getElementById('signup-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const errEl = document.getElementById('signup-error');
@@ -2652,23 +2683,87 @@
       const submitBtn = document.getElementById('signup-submit-btn');
       submitBtn.disabled = true;
       try {
+        const emailVal = document.getElementById('su-email').value.trim().toLowerCase();
+        const modeVal = document.getElementById('su-family-mode').value || 'create';
         const res = await apiCall('signup', {
+          familyMode: modeVal,
+          familyName: document.getElementById('su-family-name').value.trim(),
+          joinCode: document.getElementById('su-join-code').value.trim().toUpperCase(),
           fullName: document.getElementById('su-fullname').value.trim(),
           username: document.getElementById('su-username').value.trim(),
-          email: document.getElementById('su-email').value.trim(),
-          requestedRole: document.getElementById('su-role').value,
+          email: emailVal,
+          requestedRole: modeVal === 'join' ? document.getElementById('su-role').value : 'ADMIN',
           pin: document.getElementById('su-pin').value.trim()
         }, { ignoreAuthExpiry: true });
         if (!res || !res.success) throw new Error((res && res.error) || 'Sign up failed.');
+        pendingSignupEmail = emailVal;
         okEl.textContent = res.message;
         okEl.hidden = false;
-        e.target.reset();
-        showToast('Account request submitted!', 'success');
+        document.getElementById('signup-verify-form').hidden = false;
+        document.getElementById('su-otp').focus();
+        showToast('Verification code sent to your email!', 'success');
       } catch (err) {
         errEl.textContent = err.message;
         errEl.hidden = false;
       } finally {
         submitBtn.disabled = false;
+      }
+    });
+
+    // Sign Up Step 2: Verify 6-digit OTP -> create PENDING account & notify Admin
+    document.getElementById('signup-verify-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('signup-error');
+      const okEl = document.getElementById('signup-success');
+      errEl.hidden = true; okEl.hidden = true;
+      const btn = document.getElementById('su-verify-btn');
+      btn.disabled = true;
+      try {
+        const emailVal = pendingSignupEmail || document.getElementById('su-email').value.trim().toLowerCase();
+        const res = await apiCall('verify_signup_otp', {
+          email: emailVal,
+          otp: document.getElementById('su-otp').value.trim()
+        }, { ignoreAuthExpiry: true });
+        if (!res || !res.success) throw new Error((res && res.error) || 'Verification failed.');
+        okEl.textContent = res.message;
+        okEl.hidden = false;
+        const verifiedUser = res.username || document.getElementById('su-username').value.trim().toLowerCase();
+        document.getElementById('signup-form').reset();
+        document.getElementById('signup-verify-form').reset();
+        document.getElementById('signup-verify-form').hidden = true;
+        pendingSignupEmail = '';
+
+        // Auto-approved + auto-login straight into the app!
+        if (res.token && res.user) {
+          state.token = res.token;
+          state.user = res.user;
+          state.seniorPreviewMode = false;
+          saveJson_(STORAGE_KEYS.SESSION, { token: res.token, user: res.user });
+          if (res.bootstrap && res.bootstrap.success && !res.bootstrap.notModified) {
+            state.data = res.bootstrap;
+            saveJson_(STORAGE_KEYS.CACHE, res.bootstrap);
+            const parentIds = (res.bootstrap.parents || []).map((p) => p.ParentID);
+            state.activeParentId = 'ALL';
+            state.seniorParentId = parentIds[0] || '';
+          }
+          showToast('Email verified! Welcome to CareBridge.', 'success');
+          enterAuthenticatedUI();
+          return;
+        }
+
+        showToast('Account activated! Ready to sign in.', 'success');
+        if (res.autoApproved) {
+          setTimeout(() => {
+            switchAuthTab('signin');
+            document.getElementById('login-username').value = verifiedUser;
+            document.getElementById('login-pin').focus();
+          }, 900);
+        }
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.hidden = false;
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -2901,6 +2996,18 @@
     document.getElementById('print-emergency-btn').addEventListener('click', printEmergencyCard);
     document.getElementById('print-doctor-summary-btn').addEventListener('click', printDoctorSummary);
     document.getElementById('add-user-btn').addEventListener('click', () => openUserModal(null));
+    const copyJoinBtn = document.getElementById('copy-join-code-btn');
+    if (copyJoinBtn) {
+      copyJoinBtn.addEventListener('click', async () => {
+        const code = document.getElementById('family-join-code-badge').textContent.trim();
+        try {
+          await navigator.clipboard.writeText(code);
+          showToast('Copied Family Join Code: ' + code, 'success');
+        } catch (e) {
+          showToast('Family Join Code: ' + code, 'info');
+        }
+      });
+    }
     document.getElementById('add-parent-btn').addEventListener('click', () => openParentModal(null));
 
     // Senior Mode buttons
