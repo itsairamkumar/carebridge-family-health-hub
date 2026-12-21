@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#32302B"/>
+      <stop offset="100%" stop-color="#1C1B19"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D9B08C"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="176" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="6"/>
+  <rect x="220" y="136" width="72" height="240" rx="36" fill="url(#accent)"/>
+  <rect x="136" y="220" width="240" height="72" rx="36" fill="#FBF9F6"/>
+  <text x="256" y="458" font-family="Georgia, serif" font-size="44" font-weight="700" letter-spacing="8" fill="rgba(255,255,255,0.75)" text-anchor="middle">CARE</text>
+</svg>
