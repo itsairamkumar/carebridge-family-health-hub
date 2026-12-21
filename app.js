@@ -96,10 +96,13 @@
     return ROLE_META[role] ? ROLE_META[role].avatarClass : 'role-member';
   }
 
-  function getSwitcherAllLabel(profiles) {
-    if (!Array.isArray(profiles) || profiles.length === 0) return 'All Members';
-    const hasNonParent = profiles.some((p) => getMemberRole(p) !== 'PARENT');
-    return hasNonParent ? 'All Members' : 'All Parents';
+  function getOnlyParents(profiles) {
+    if (!Array.isArray(profiles)) return [];
+    return profiles.filter((p) => getMemberRole(p) === 'PARENT');
+  }
+
+  function getSwitcherAllLabel() {
+    return 'All Parents';
   }
 
   const PILL_COLOR_PRESETS = [
@@ -892,7 +895,7 @@
   }
 
   function populateParentSelects() {
-    const parents = state.data.parents || [];
+    const parents = getOnlyParents(state.data.parents || []);
     const ids = ['med-parent', 'vit-parent', 'rep-parent', 'appt-parent'];
     ids.forEach((id) => {
       const el = document.getElementById(id);
@@ -959,7 +962,7 @@
   function renderParentSwitcher() {
     const bar = document.getElementById('parent-switcher');
     const rail = document.getElementById('rail-parent-avatars');
-    const parents = state.data.parents || [];
+    const parents = getOnlyParents(state.data.parents || []);
 
     if (bar) {
       const allLabel = getSwitcherAllLabel(parents);
@@ -1181,7 +1184,7 @@
   function renderDashboardRoutineSnapshot() {
     const grid = document.getElementById('dashboard-routine-grid');
     if (!grid) return;
-    const parents = filterByParent(state.data.parents || []);
+    const parents = getOnlyParents(filterByParent(state.data.parents || []));
     const streaks = state.data.walkStreaks || {};
 
     if (parents.length === 0) {
@@ -2273,7 +2276,7 @@
 
     const pContainer = document.getElementById('settings-parents-list');
     if (pContainer) {
-      const famParents = state.data.parents || [];
+      const famParents = getOnlyParents(state.data.parents || []);
       if (famParents.length === 0) {
         const jCode = (state.data.settings && state.data.settings.family_join_code) || '';
         pContainer.innerHTML = `<div class="helper-text" style="padding:12px 4px; grid-column:1 / -1;">
