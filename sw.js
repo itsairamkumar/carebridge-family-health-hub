@@ -4,7 +4,7 @@
  * Never caches POST requests or private Google Drive file payloads.
  */
 
-const CACHE_NAME = 'carebridge-shell-v35';
+const CACHE_NAME = 'carebridge-shell-v44';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

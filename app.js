@@ -27,6 +27,81 @@
   };
 
   const SLOT_ORDER = ['Morning', 'Afternoon', 'Evening', 'Night'];
+  const ROLE_META = {
+    ADMIN: { label: 'Admin', badgeClass: 'role-admin', avatarClass: 'role-admin' },
+    PARENT: { label: 'Parent', badgeClass: 'role-parent', avatarClass: 'role-parent' },
+    CO_CAREGIVER: { label: 'Co-Caregiver', badgeClass: 'role-co_caregiver', avatarClass: 'role-co_caregiver' },
+    ATTENDANT: { label: 'Attendant', badgeClass: 'role-attendant', avatarClass: 'role-attendant' }
+  };
+
+  function getRoleLabel(role) {
+    const key = String(role || '').trim().toUpperCase();
+    if (!key) return 'Member';
+    if (ROLE_META[key]) return ROLE_META[key].label;
+    return key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
+  function getRoleBadgeClass(role) {
+    const key = String(role || '').trim().toUpperCase();
+    return ROLE_META[key] ? ROLE_META[key].badgeClass : 'role-member';
+  }
+
+  function getMemberRole(p) {
+    if (!p) return 'PARENT';
+    if (p.MemberRole) return String(p.MemberRole).trim().toUpperCase();
+    const members = (state.data && state.data.familyMembers) || [];
+    const nm = String(p.FullName || '').trim().toLowerCase();
+    const match = members.find((m) => String(m.FullName || '').trim().toLowerCase() === nm);
+    if (match && match.Role) return String(match.Role).trim().toUpperCase();
+    const hint = (String(p.ConditionsNote || '') + ' ' + String(p.FullName || '')).toLowerCase();
+    if (/attendant|nurse/.test(hint)) return 'ATTENDANT';
+    if (/co[- ]?caregiver|sibling/.test(hint)) return 'CO_CAREGIVER';
+    return 'PARENT';
+  }
+
+  function getMemberDisplayLabel(p) {
+    if (!p) return 'Member';
+    if (p.DisplayLabel && !/^home$/i.test(String(p.DisplayLabel).trim())) {
+      return String(p.DisplayLabel).trim();
+    }
+    const role = getMemberRole(p);
+    const rel = String(p.RelationLabel || '').trim();
+    const nameStr = String(p.FullName || '').trim();
+    if (role === 'ATTENDANT' && (/^home$/i.test(rel) || (!rel && /^home\b/i.test(nameStr)))) {
+      return 'Nurse';
+    }
+    if (rel && !/^home$/i.test(rel)) return rel;
+    if (role === 'CO_CAREGIVER' && /^co[- ]?caregiver\b/i.test(nameStr)) return 'Co-Caregiver';
+    if (role === 'ATTENDANT' && /^attendant\b/i.test(nameStr)) return 'Attendant';
+    const firstWord = nameStr.replace(/[^A-Za-z0-9\s-]/g, ' ').trim().split(/\s+/).filter(Boolean)[0];
+    return firstWord || getRoleLabel(role);
+  }
+
+  function getMemberInitials(fullName, fallback) {
+    const clean = String(fullName || fallback || 'M')
+      .replace(/[^A-Za-z\s]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (clean.length >= 2) return (clean[0][0] + clean[1][0]).toUpperCase();
+    if (clean.length === 1) return clean[0].slice(0, 2).toUpperCase();
+    return String(fallback || 'MB').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'MB';
+  }
+
+  function getMemberAvatarClass(p, idx) {
+    const role = getMemberRole(p);
+    if (role === 'PARENT') {
+      return idx % 2 === 1 ? 'role-parent-alt' : 'role-parent';
+    }
+    return ROLE_META[role] ? ROLE_META[role].avatarClass : 'role-member';
+  }
+
+  function getSwitcherAllLabel(profiles) {
+    if (!Array.isArray(profiles) || profiles.length === 0) return 'All Members';
+    const hasNonParent = profiles.some((p) => getMemberRole(p) !== 'PARENT');
+    return hasNonParent ? 'All Members' : 'All Parents';
+  }
+
   const PILL_COLOR_PRESETS = [
     { name: 'Soft White', hex: '#F3F4F6' },
     { name: 'Sky Blue', hex: '#60A5FA' },
@@ -689,9 +764,9 @@
     if (mbNav) mbNav.hidden = false;
     document.getElementById('current-user-name').textContent = state.user.fullName || state.user.username;
     const badge = document.getElementById('current-role-badge');
-    badge.textContent = role.replace('_', ' ');
-    badge.className = 'role-badge role-' + role.toLowerCase();
-    badge.title = (state.user.fullName || state.user.username) + ' (' + role + ')';
+    badge.textContent = getRoleLabel(role);
+    badge.className = 'role-badge ' + getRoleBadgeClass(role);
+    badge.title = (state.user.fullName || state.user.username) + ' (' + getRoleLabel(role) + ')';
 
     applyRBAC();
 
@@ -824,7 +899,7 @@
       if (!el) return;
       const current = el.value;
       el.innerHTML = parents.map((p) =>
-        `<option value="${escapeHtml(p.ParentID)}">${escapeHtml(p.RelationLabel)} &mdash; ${escapeHtml(p.FullName)}</option>`
+        `<option value="${escapeHtml(p.ParentID)}">${escapeHtml(getMemberDisplayLabel(p))} &mdash; ${escapeHtml(p.FullName)}</option>`
       ).join('');
       if (state.activeParentId !== 'ALL' && parents.some((p) => p.ParentID === state.activeParentId)) {
         el.value = state.activeParentId;
@@ -887,9 +962,12 @@
     const parents = state.data.parents || [];
 
     if (bar) {
-      let html = `<button type="button" class="parent-pill-btn ${state.activeParentId === 'ALL' ? 'active' : ''}" data-parent="ALL">All Parents</button>`;
+      const allLabel = getSwitcherAllLabel(parents);
+      let html = `<button type="button" class="parent-pill-btn ${state.activeParentId === 'ALL' ? 'active' : ''}" data-parent="ALL">${escapeHtml(allLabel)}</button>`;
       parents.forEach((p) => {
-        html += `<button type="button" class="parent-pill-btn ${state.activeParentId === p.ParentID ? 'active' : ''}" data-parent="${escapeHtml(p.ParentID)}">${escapeHtml(p.RelationLabel)}</button>`;
+        const displayLabel = getMemberDisplayLabel(p);
+        const roleLabel = getRoleLabel(getMemberRole(p));
+        html += `<button type="button" class="parent-pill-btn ${state.activeParentId === p.ParentID ? 'active' : ''}" data-parent="${escapeHtml(p.ParentID)}" title="${escapeHtml(p.FullName + ' (' + roleLabel + ')')}">${escapeHtml(displayLabel)}</button>`;
       });
       bar.innerHTML = html;
       bar.querySelectorAll('[data-parent]').forEach((btn) => {
@@ -902,8 +980,9 @@
 
     if (rail) {
       rail.innerHTML = parents.map((p) => {
-        const initials = String(p.RelationLabel || p.FullName || 'P').slice(0, 2).toUpperCase();
-        return `<button type="button" class="rail-avatar-btn ${state.activeParentId === p.ParentID ? 'active' : ''}" data-rail-parent="${escapeHtml(p.ParentID)}" title="Filter: ${escapeHtml(p.FullName)}">${escapeHtml(initials)}</button>`;
+        const displayLabel = getMemberDisplayLabel(p);
+        const initials = getMemberInitials(displayLabel, p.FullName);
+        return `<button type="button" class="rail-avatar-btn ${state.activeParentId === p.ParentID ? 'active' : ''}" data-rail-parent="${escapeHtml(p.ParentID)}" title="Filter: ${escapeHtml(p.FullName)} (${escapeHtml(getRoleLabel(getMemberRole(p)))})">${escapeHtml(initials)}</button>`;
       }).join('');
       rail.querySelectorAll('[data-rail-parent]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1120,7 +1199,11 @@
       const waterPct = Math.min(100, Math.round((water / 8) * 100));
       const walkPct = Math.min(100, Math.round((walk / 30) * 100));
       const mealPct = Math.min(100, Math.round((mealsDone / 4) * 100));
-      const initials = String(p.FullName || p.RelationLabel || 'P').split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      const cleanRel = getMemberDisplayLabel(p);
+      const roleKey = getMemberRole(p);
+      const roleLabel = getRoleLabel(roleKey);
+      const initials = getMemberInitials(p.FullName, cleanRel);
+      const avatarClass = getMemberAvatarClass(p, idx);
       const sleepTxt = r.SleepQuality || '—';
       const moodTxt = r.Mood || '—';
       const sleepMoodLine = (!r.SleepQuality && !r.Mood) ? 'Not logged' : `${sleepTxt} · ${moodTxt}`;
@@ -1134,10 +1217,10 @@
         <div class="routine-parent-card">
           <div class="routine-parent-head">
             <div class="routine-parent-identity">
-              <div class="routine-avatar ${idx % 2 === 1 ? 'mom' : ''}">${escapeHtml(initials)}</div>
+              <div class="routine-avatar ${escapeHtml(avatarClass)}">${escapeHtml(initials)}</div>
               <div>
-                <strong>${escapeHtml(p.RelationLabel)} &middot; ${escapeHtml(p.FullName)}</strong>
-                <small>Today&rsquo;s routine</small>
+                <strong>${escapeHtml(cleanRel)} &middot; ${escapeHtml(p.FullName)}</strong>
+                <small>${escapeHtml(roleLabel)} &middot; Today&rsquo;s routine</small>
               </div>
             </div>
             <span class="streak-badge ${streak === 0 ? 'is-zero' : ''}">${streak} day${streak === 1 ? '' : 's'} streak</span>
@@ -2109,7 +2192,7 @@
         <td><strong>${escapeHtml(u.Username)}</strong></td>
         <td>${escapeHtml(u.FullName)}</td>
         <td>${escapeHtml(u.Email || '--')}</td>
-        <td><span class="role-badge role-${escapeHtml(u.Role.toLowerCase())}">${escapeHtml(u.Role)}</span></td>
+        <td><span class="role-badge ${escapeHtml(getRoleBadgeClass(u.Role))}">${escapeHtml(getRoleLabel(u.Role))}</span></td>
         <td>${escapeHtml(u.LinkedParentIDs)}</td>
         <td><span class="pill-tag ${statusBadgeClass}">${escapeHtml(u.Status)}</span></td>
         <td>${u.LastLogin ? escapeHtml(formatRelativeTime(u.LastLogin)) : 'Never'}</td>
@@ -2197,21 +2280,75 @@
           No parent profiles in this family yet. Click <strong>Add Parent Profile</strong> above, or share your Family Join Code${jCode ? ' (<strong>' + escapeHtml(jCode) + '</strong>)' : ''} so a parent can sign up and appear here automatically.
         </div>`;
       } else {
-        pContainer.innerHTML = famParents.map((p) => `
+        pContainer.innerHTML = famParents.map((p) => {
+          const cleanRel = getMemberDisplayLabel(p);
+          const memberRole = getMemberRole(p);
+          const roleLabel = getRoleLabel(memberRole);
+          const dupTitle = String(p.FullName || '').toLowerCase().includes(String(cleanRel || '').toLowerCase());
+          const displayTitle = dupTitle ? p.FullName : `${p.FullName} (${cleanRel})`;
+          return `
           <div class="appt-card">
-            <div class="card-header-row" style="margin-bottom:0;">
+            <div class="profile-card-head">
               <div>
-                <h4 style="margin:0; font-size:16px;">${escapeHtml(p.FullName)} (${escapeHtml(p.RelationLabel)})</h4>
+                <h4 style="margin:0 0 2px; font-size:15.5px;">${escapeHtml(displayTitle)}</h4>
                 <div class="helper-text">Age ${escapeHtml(p.Age || '--')} &middot; BG ${escapeHtml(p.BloodGroup || '--')}</div>
               </div>
-              <button type="button" class="btn-soft-sm" data-edit-parent="${escapeHtml(p.ParentID)}">Edit</button>
+              <span class="role-badge ${escapeHtml(getRoleBadgeClass(memberRole))}">${escapeHtml(roleLabel)}</span>
             </div>
             <div class="helper-text"><strong>Targets:</strong> BP ≤ ${escapeHtml(p.BPTargetSysMax || '--')}/${escapeHtml(p.BPTargetDiaMax || '--')} &middot; Fasting ≤ ${escapeHtml(p.FastingSugarMax || '--')} &middot; Post-Meal ≤ ${escapeHtml(p.PostMealSugarMax || '--')}</div>
             <div class="helper-text"><strong>Doctor:</strong> ${escapeHtml(p.PrimaryDoctorName || '--')}</div>
-          </div>`).join('');
+            <div class="btn-row" style="margin-top:auto; padding-top:10px; border-top:1px solid var(--border-hairline); justify-content:flex-end;">
+              <button type="button" class="btn-soft-sm" data-edit-parent="${escapeHtml(p.ParentID)}">Edit</button>
+              <button type="button" class="btn-danger-sm" data-remove-parent="${escapeHtml(p.ParentID)}">Remove</button>
+            </div>
+          </div>`;
+        }).join('');
         pContainer.querySelectorAll('[data-edit-parent]').forEach((btn) => {
           btn.addEventListener('click', () => openParentModal(btn.getAttribute('data-edit-parent')));
         });
+        pContainer.querySelectorAll('[data-remove-parent]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const p = getParentById(btn.getAttribute('data-remove-parent'));
+            if (!p || !confirm(`Remove "${p.FullName}" from tracked profiles & Top Bar?`)) return;
+            try {
+              const res = await apiCall('save_parent', { parent: Object.assign({}, p, { Status: 'INACTIVE' }) });
+              if (res && res.success) {
+                showToast('Removed ' + p.RelationLabel + ' from tracked profiles.', 'success');
+                refreshBootstrap(true, true);
+              } else throw new Error(res.error);
+            } catch (err) { showToast(err.message, 'error'); }
+          });
+        });
+      }
+    }
+
+    // Auto-populated Family Care Team (Admin, Parents, Co-Caregivers, Attendants)
+    const teamContainer = document.getElementById('settings-team-list');
+    if (teamContainer) {
+      const members = state.data.familyMembers || [];
+      if (members.length === 0) {
+        teamContainer.innerHTML = `<div class="helper-text" style="padding:10px 4px; grid-column:1 / -1;">No family team members loaded yet. Click Sync Now to refresh.</div>`;
+      } else {
+        teamContainer.innerHTML = members.map((m) => {
+          const roleClass = getRoleBadgeClass(m.Role);
+          const roleLabel = getRoleLabel(m.Role);
+          const statusClass = m.Status === 'ACTIVE' ? 'badge-taken' : (m.Status === 'PENDING' ? 'badge-refill' : 'badge-oos');
+          return `
+            <div class="appt-card">
+              <div class="card-header-row" style="margin-bottom:0;">
+                <div>
+                  <h4 style="margin:0; font-size:14px;">${escapeHtml(m.FullName || m.Username)}</h4>
+                  <div class="helper-text">@${escapeHtml(m.Username)}${m.Email ? ' &middot; ' + escapeHtml(m.Email) : ''}</div>
+                </div>
+                <span class="role-badge ${escapeHtml(roleClass)}">${escapeHtml(roleLabel)}</span>
+              </div>
+              <div class="dose-meta-row" style="margin-top:4px;">
+                <span class="pill-tag ${statusClass}">${escapeHtml(m.Status)}</span>
+                <span class="helper-text">Access: ${escapeHtml(m.LinkedParentIDs || 'ALL')}</span>
+                <span class="helper-text">${m.LastLogin ? 'Last seen ' + escapeHtml(formatRelativeTime(m.LastLogin)) : 'Never logged in'}</span>
+              </div>
+            </div>`;
+        }).join('');
       }
     }
   }
@@ -2227,11 +2364,11 @@
     const hr = new Date().getHours();
     const greet = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
     document.getElementById('senior-greeting').textContent = greet;
-    document.getElementById('senior-parent-heading').textContent = parent ? `${parent.RelationLabel}'s Medicines Today` : 'Daily Medicines';
+    document.getElementById('senior-parent-heading').textContent = parent ? `${getMemberDisplayLabel(parent)}'s Medicines Today` : 'Daily Medicines';
 
     const tabsEl = document.getElementById('senior-parent-tabs');
     tabsEl.innerHTML = parents.length > 1
-      ? parents.map((p) => `<button type="button" class="senior-tab-btn ${p.ParentID === state.seniorParentId ? 'active' : ''}" data-sen-parent="${escapeHtml(p.ParentID)}">${escapeHtml(p.RelationLabel)}</button>`).join('')
+      ? parents.map((p) => `<button type="button" class="senior-tab-btn ${p.ParentID === state.seniorParentId ? 'active' : ''}" data-sen-parent="${escapeHtml(p.ParentID)}">${escapeHtml(getMemberDisplayLabel(p))}</button>`).join('')
       : '';
     tabsEl.querySelectorAll('[data-sen-parent]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2478,8 +2615,8 @@
   function openTravelPackerModal() {
     const sel = document.getElementById('tp-parent');
     const parents = state.data.parents || [];
-    sel.innerHTML = `<option value="ALL">All Parents</option>` + parents.map((p) =>
-      `<option value="${escapeHtml(p.ParentID)}">${escapeHtml(p.RelationLabel)} — ${escapeHtml(p.FullName)}</option>`
+    sel.innerHTML = `<option value="ALL">${escapeHtml(getSwitcherAllLabel(parents))}</option>` + parents.map((p) =>
+      `<option value="${escapeHtml(p.ParentID)}">${escapeHtml(getMemberDisplayLabel(p))} — ${escapeHtml(p.FullName)}</option>`
     ).join('');
     if (state.activeParentId !== 'ALL') sel.value = state.activeParentId;
     renderTravelPacker();
@@ -3476,9 +3613,12 @@
   document.addEventListener('DOMContentLoaded', () => {
     applyInitialHashView();
     bindEvents();
-    setupPWA();
     restoreSession();
-    warmupApiOnLoad();
-    fetchParentsWeather(); // Auto-fetch live local weather immediately on load
+    // Defer non-critical background work so initial paint completes in milliseconds
+    setTimeout(() => {
+      setupPWA();
+      warmupApiOnLoad();
+      fetchParentsWeather();
+    }, 0);
   });
 })();
