@@ -684,6 +684,20 @@
             </div>
 
             <div id="appointments-list" class="appointments-grid"></div>
+
+            <!-- Public Health Awareness (placed inside Doctor Visits for pre-visit context, auto-updated) -->
+            <div class="surface-card who-advisory-card" id="public-health-card">
+              <div class="who-card-head">
+                <div>
+                  <h3>Seasonal Health Advisories</h3>
+                  <p class="helper-text">Official WHO reference guides &mdash; informational only.</p>
+                </div>
+                <span id="health-feed-updated-pill" class="pill-tag">WHO &middot; Auto-sync</span>
+              </div>
+              <div id="public-health-feed-body" class="who-grid">
+                <p class="helper-text">Loading official WHO updates...</p>
+              </div>
+            </div>
           </section>
 
           <!-- VIEW 7: EMERGENCY HEALTH CARD & PRINT SUMMARIES -->
@@ -861,6 +875,21 @@
               </form>
 
               <div class="settings-right-stack">
+                <div class="surface-card">
+                  <h3>Auto Missed-Dose Follow-Up</h3>
+                  <p class="helper-text">Checks every 30 mins. If any scheduled dose stays <code>PENDING</code> past your grace period, emails Admin / Co-Caregiver with a 1-tap WhatsApp reminder link.</p>
+                  <div class="field-group mt-2">
+                    <label for="set-missed-email" class="field-label">Recipient Email(s) (comma-separated)</label>
+                    <input type="text" id="set-missed-email" class="field-input" placeholder="admin@example.com, sibling@example.com">
+                  </div>
+                  <div class="btn-row mt-2">
+                    <button type="button" id="enable-missed-btn" class="btn-teal-sm">Enable Follow-Up</button>
+                    <button type="button" id="test-missed-btn" class="btn-soft-sm">Check &amp; Send Now</button>
+                    <button type="button" id="disable-missed-btn" class="btn-soft-sm">Disable</button>
+                  </div>
+                  <p id="missed-status-note" class="helper-text mt-2"></p>
+                </div>
+
                 <div class="surface-card">
                   <h3>Live &ldquo;Morning Pulse&rdquo; Auto-Alert</h3>
                   <p class="helper-text">If Mom/Dad haven&rsquo;t tapped &ldquo;I&rsquo;m Okay Today&rdquo; or logged a Morning dose by this hour, sends a gentle email nudge automatically.</p>

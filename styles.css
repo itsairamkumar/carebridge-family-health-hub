@@ -825,6 +825,81 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: 10px;
 }
 
+/* Compact 3-Column WHO Advisories Grid (Apple Health Minimalist) */
+.who-advisory-card {
+  padding: 16px 18px;
+}
+.who-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.who-card-head h3 {
+  font-size: 14.5px;
+  margin: 0 0 2px;
+}
+.who-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.who-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-hairline);
+  text-decoration: none;
+  color: var(--ink-primary);
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.who-tile:hover {
+  border-color: var(--color-teal);
+  transform: translateY(-1px);
+}
+.who-tile-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.who-tile-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-primary);
+  margin: 0;
+}
+.who-tile-arrow {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg-surface-warm);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.who-tile:hover .who-tile-arrow {
+  background: var(--color-teal-soft);
+  color: var(--color-teal);
+}
+.who-tile-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* Shell Body with Detached Left Vertical Pill Sidebar */
 .shell-body {
   display: flex;

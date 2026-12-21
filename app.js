@@ -23,8 +23,191 @@
     CACHE: 'cb_bootstrap_cache_v1',
     QUEUE: 'cb_offline_queue_v1',
     WEATHER: 'cb_weather_cache_v1',
-    CITY: 'cb_parents_city_v1'
+    CITY: 'cb_parents_city_v1',
+    HEALTH_FEED: 'cb_health_feed_v1'
   };
+
+  /* ---- BroadcastChannel API: Instant 0ms Multi-Tab Real-Time Sync ---- */
+  const TAB_ID = 'tab_' + Math.random().toString(36).slice(2, 10);
+  const syncChannel = (typeof BroadcastChannel !== 'undefined')
+    ? new BroadcastChannel('carebridge_sync_v1')
+    : null;
+
+  function broadcastSync(type, payload) {
+    const msg = { type: type, payload: payload || null, tabId: TAB_ID, ts: Date.now() };
+    if (syncChannel) {
+      try { syncChannel.postMessage(msg); } catch (e) { /* ignore closed channel */ }
+    }
+    try { localStorage.setItem('cb_tab_ping_v1', JSON.stringify(msg)); } catch (e) { /* ignore quota */ }
+  }
+
+  function applyIncomingSync(msg) {
+    if (!msg || msg.tabId === TAB_ID) return;
+    if (msg.type === 'LOGOUT') {
+      forceLogoutLocal(true);
+      return;
+    }
+    if (!state.user) return;
+    if (msg.type === 'DOSE_UPDATE' && msg.payload) {
+      const p = msg.payload;
+      const item = (state.data.todayChecklist || []).find((c) => c.key === p.key);
+      if (item) {
+        item.Status = p.status;
+        item.ActionTime = p.actionTime || '';
+        item.PAST_GRACE = false;
+        if (typeof p.stockQty === 'number') item.StockQty = p.stockQty;
+      }
+      if (p.medicine) {
+        const idx = (state.data.medicines || []).findIndex((m) => m.MedicineID === p.medicine.MedicineID);
+        if (idx !== -1) state.data.medicines[idx] = p.medicine;
+      }
+      saveJson_(STORAGE_KEYS.CACHE, state.data);
+      if (state.user.role === 'PARENT' || state.seniorPreviewMode) renderSeniorMode();
+      else renderAllCaregiverViews();
+      return;
+    }
+    if (msg.type === 'ROUTINE_UPDATE' && msg.payload) {
+      const { parentId, date, routine, walkStreakDays } = msg.payload;
+      if (!Array.isArray(state.data.dailyRoutines)) state.data.dailyRoutines = [];
+      const idx = state.data.dailyRoutines.findIndex((r) => r.ParentID === parentId && String(r.Date) === String(date));
+      if (idx !== -1) state.data.dailyRoutines[idx] = routine;
+      else state.data.dailyRoutines.push(routine);
+      if (walkStreakDays !== undefined) {
+        if (!state.data.walkStreaks) state.data.walkStreaks = {};
+        state.data.walkStreaks[parentId] = walkStreakDays;
+      }
+      saveJson_(STORAGE_KEYS.CACHE, state.data);
+      if (state.user.role === 'PARENT' || state.seniorPreviewMode) renderSeniorRoutine(getParentById(parentId));
+      else renderDashboardRoutineSnapshot();
+      return;
+    }
+    if (msg.type === 'DATA_REFRESH') {
+      const cached = loadJson_(STORAGE_KEYS.CACHE, null);
+      if (cached && cached.success) {
+        state.data = cached;
+        if (state.user.role === 'PARENT' || state.seniorPreviewMode) renderSeniorMode();
+        else renderAllCaregiverViews();
+      }
+    }
+  }
+
+  if (syncChannel) {
+    syncChannel.addEventListener('message', (e) => applyIncomingSync(e.data));
+  } else {
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'cb_tab_ping_v1' && e.newValue) {
+        try { applyIncomingSync(JSON.parse(e.newValue)); } catch (err) { /* ignore */ }
+      }
+    });
+  }
+
+  /* ---- WHO Public Health Advisories (Auto-updated every 6h, inside Doctor Visits) ---- */
+  let healthFeedLoading = false;
+  function renderPublicHealthFeed(feed) {
+    const body = document.getElementById('public-health-feed-body');
+    const pill = document.getElementById('health-feed-updated-pill');
+    if (!body) return;
+    if (pill && feed && feed.ts) {
+      pill.textContent = 'Synced ' + formatRelativeTime(new Date(feed.ts).toISOString());
+    }
+    const items = [];
+    if (feed && feed.disease && (feed.disease.todayCases > 0 || feed.disease.recovered > 0)) {
+      const d = feed.disease;
+      items.push({
+        title: `${d.country} Seasonal Monitor`,
+        meta: `Today: ${Number(d.todayCases || 0).toLocaleString()} · Active: ${Number(d.active || 0).toLocaleString()}`,
+        link: 'https://www.who.int/india',
+        source: 'Disease.sh'
+      });
+    }
+    const whoItems = (feed && Array.isArray(feed.whoItems)) ? feed.whoItems : [];
+    whoItems.forEach((it) => {
+      items.push({
+        title: it.title,
+        meta: it.pubDate || 'Reference Guide',
+        link: it.link,
+        source: it.source || 'WHO'
+      });
+    });
+    if (items.length === 0) {
+      items.push(
+        { title: 'Seasonal Influenza Fact Sheet', meta: 'Prevention & overview', link: 'https://www.who.int/news-room/fact-sheets/detail/influenza-(seasonal)', source: 'WHO' },
+        { title: 'Disease Outbreak News (DONs)', meta: 'Global & regional advisories', link: 'https://www.who.int/emergencies/disease-outbreak-news', source: 'WHO' },
+        { title: 'India Public Health Updates', meta: 'Regional health bulletins', link: 'https://www.who.int/india', source: 'WHO' }
+      );
+    }
+    body.innerHTML = items.slice(0, 4).map((it) => `
+      <a class="who-tile" href="${escapeHtml(it.link)}" target="_blank" rel="noopener noreferrer">
+        <div class="who-tile-top">
+          <h4 class="who-tile-title">${escapeHtml(it.title)}</h4>
+          <span class="who-tile-arrow" aria-hidden="true">&#8599;</span>
+        </div>
+        <div class="who-tile-meta">
+          <span>${escapeHtml(it.meta)}</span>
+          <span>${escapeHtml(it.source)}</span>
+        </div>
+      </a>`).join('');
+  }
+
+  async function fetchPublicHealthFeeds(force) {
+    if (!state.user || (state.user.role !== 'ADMIN' && state.user.role !== 'CO_CAREGIVER')) return;
+    const body = document.getElementById('public-health-feed-body');
+    if (!body || healthFeedLoading) return;
+
+    const cached = loadJson_(STORAGE_KEYS.HEALTH_FEED, null);
+    const SIX_HOURS = 6 * 60 * 60 * 1000;
+    const hasFreshWho = cached && cached.ts && (Date.now() - cached.ts) < SIX_HOURS && Array.isArray(cached.whoItems) && cached.whoItems.length > 0;
+    if (!force && hasFreshWho) {
+      renderPublicHealthFeed(cached);
+      return;
+    }
+
+    // Paint cached items immediately while refreshing in background
+    if (cached) renderPublicHealthFeed(cached);
+
+    healthFeedLoading = true;
+    const result = { ts: Date.now(), disease: null, whoItems: [] };
+    try {
+      const dResp = await fetch('https://disease.sh/v3/covid-19/countries/India?strict=true');
+      if (dResp.ok) {
+        const dJson = await dResp.json();
+        if (dJson.todayCases > 0 || dJson.recovered > 0) {
+          result.disease = {
+            country: dJson.country || 'India',
+            active: dJson.active || 0,
+            todayCases: dJson.todayCases || 0,
+            recovered: dJson.recovered || 0
+          };
+        }
+      }
+    } catch (e) { /* non-fatal */ }
+
+    try {
+      const wRes = await apiCall('get_public_health_feed', {}, { ignoreAuthExpiry: true });
+      if (wRes && wRes.success && Array.isArray(wRes.items)) {
+        result.whoItems = wRes.items;
+      }
+    } catch (e) { /* fallback handled in renderer */ }
+
+    if (!result.whoItems.length) {
+      result.whoItems = [
+        { title: 'WHO Seasonal Influenza Fact Sheet', link: 'https://www.who.int/news-room/fact-sheets/detail/influenza-(seasonal)', pubDate: '', source: 'WHO Official' },
+        { title: 'WHO Disease Outbreak News (DONs)', link: 'https://www.who.int/emergencies/disease-outbreak-news', pubDate: '', source: 'WHO Official' },
+        { title: 'WHO India Public Health Updates', link: 'https://www.who.int/india', pubDate: '', source: 'WHO Official' }
+      ];
+    }
+
+    saveJson_(STORAGE_KEYS.HEALTH_FEED, result);
+    renderPublicHealthFeed(result);
+    healthFeedLoading = false;
+  }
+
+  // Auto-refresh public health advisories silently when returning to tab
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      fetchPublicHealthFeeds(false);
+    }
+  });
 
   const SLOT_ORDER = ['Morning', 'Afternoon', 'Evening', 'Night'];
   const ROLE_META = {
@@ -704,7 +887,7 @@
     }
   }
 
-  function forceLogoutLocal() {
+  function forceLogoutLocal(fromBroadcast) {
     revokeActiveBlobUrls();
     state.token = null;
     state.user = null;
@@ -721,6 +904,7 @@
     };
     localStorage.removeItem(STORAGE_KEYS.SESSION);
     localStorage.removeItem(STORAGE_KEYS.CACHE); // Shared-device privacy: prevent next role from viewing cached records
+    if (!fromBroadcast) broadcastSync('LOGOUT');
     showLoginOverlay();
   }
 
@@ -815,7 +999,7 @@
     else if (target === 'medicines') renderMedicinesView();
     else if (target === 'vitals') renderVitalsView();
     else if (target === 'reports') renderReportsView();
-    else if (target === 'appointments') renderAppointmentsView();
+    else if (target === 'appointments') { renderAppointmentsView(); fetchPublicHealthFeeds(false); }
     else if (target === 'emergency') renderEmergencyCardsView();
     else if (target === 'settings') renderSettingsView();
     else if (target === 'users' && state.user && state.user.role === 'ADMIN') {
@@ -858,6 +1042,7 @@
           state.lastCacheHit = Boolean(res.cached);
           state.data = res;
           saveJson_(STORAGE_KEYS.CACHE, res);
+          broadcastSync('DATA_REFRESH');
           const parentIds = (res.parents || []).map((p) => p.ParentID);
           if (state.activeParentId !== 'ALL' && !parentIds.includes(state.activeParentId)) {
             state.activeParentId = 'ALL';
@@ -1276,6 +1461,7 @@
     if (patch.meals) rec.meals = Object.assign({}, rec.meals, patch.meals);
 
     saveJson_(STORAGE_KEYS.CACHE, state.data);
+    broadcastSync('ROUTINE_UPDATE', { parentId: parentId, date: todayStr, routine: rec, walkStreakDays: (state.data.walkStreaks && state.data.walkStreaks[parentId]) });
     if (state.user && (state.user.role === 'PARENT' || state.seniorPreviewMode)) renderSeniorRoutine(getParentById(parentId));
     else renderDashboardRoutineSnapshot();
 
@@ -1292,6 +1478,7 @@
           state.data.walkStreaks[parentId] = res.walkStreakDays;
         }
         saveJson_(STORAGE_KEYS.CACHE, state.data);
+        broadcastSync('ROUTINE_UPDATE', { parentId: parentId, date: todayStr, routine: res.routine || rec, walkStreakDays: res.walkStreakDays });
         if (state.user && (state.user.role === 'PARENT' || state.seniorPreviewMode)) renderSeniorRoutine(getParentById(parentId));
         else renderDashboardRoutineSnapshot();
       } else {
@@ -1427,6 +1614,32 @@
     const container = document.getElementById('schedule-groups-container');
     const slotsToShow = state.slotFilter === 'ALL' ? SLOT_ORDER : [state.slotFilter];
 
+    // 1-Tap WhatsApp Overdue Follow-Up Banner (appears automatically when any dose is PAST_GRACE)
+    const overdueItems = checklist.filter((c) => c.PAST_GRACE && c.Status === 'PENDING');
+    let overdueBannerHtml = '';
+    if (overdueItems.length > 0) {
+      const waPhone = String((state.data.settings && state.data.settings.emergency_primary_phone) || '').replace(/[^0-9]/g, '');
+      const summaryNames = overdueItems.slice(0, 4).map((i) => `${i.ParentLabel}: ${i.MedicineName} (${i.Slot})`).join(', ');
+      const extra = overdueItems.length > 4 ? ` +${overdueItems.length - 4} more` : '';
+      const waMsg = encodeURIComponent(
+        `Gentle CareBridge reminder: ${overdueItems.length} scheduled medicine(s) are still pending past grace time — ${summaryNames}${extra}. Please mark them taken when done.`
+      );
+      const waHref = waPhone ? `https://wa.me/${waPhone}?text=${waMsg}` : `https://wa.me/?text=${waMsg}`;
+      overdueBannerHtml = `
+        <div class="pulse-banner is-nudge" style="margin-bottom:14px;">
+          <div class="banner-lead">
+            <span class="banner-icon-dot dot-nudge"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+            <div class="banner-copy">
+              <strong>${overdueItems.length} dose${overdueItems.length === 1 ? '' : 's'} past grace time</strong>
+              <span>${escapeHtml(summaryNames + extra)}</span>
+            </div>
+          </div>
+          <div class="banner-actions">
+            <a href="${waHref}" target="_blank" rel="noopener noreferrer" class="btn-emerald-sm">WhatsApp Reminder</a>
+          </div>
+        </div>`;
+    }
+
     const groupsHtml = slotsToShow.map((slot) => {
       const items = checklist.filter((c) => c.Slot === slot);
       if (items.length === 0) return '';
@@ -1477,7 +1690,7 @@
         </div>`;
     }).join('');
 
-    container.innerHTML = groupsHtml || `<div class="surface-card"><p class="helper-text">No medicines scheduled for this selection.</p></div>`;
+    container.innerHTML = overdueBannerHtml + (groupsHtml || `<div class="surface-card"><p class="helper-text">No medicines scheduled for this selection.</p></div>`);
 
     container.querySelectorAll('[data-dose-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1498,6 +1711,9 @@
     if (prevStatus !== 'TAKEN' && newStatus === 'TAKEN') item.StockQty = Math.max(0, Number(item.StockQty || 0) - 1);
     if (prevStatus === 'TAKEN' && newStatus !== 'TAKEN') item.StockQty = Number(item.StockQty || 0) + 1;
 
+    saveJson_(STORAGE_KEYS.CACHE, state.data);
+    broadcastSync('DOSE_UPDATE', { key: item.key, status: newStatus, actionTime: item.ActionTime, stockQty: item.StockQty });
+
     if (state.user.role === 'PARENT' || state.seniorPreviewMode) renderSeniorMode();
     else { renderDashboardView(); renderScheduleView(); }
 
@@ -1517,6 +1733,7 @@
           if (idx !== -1) state.data.medicines[idx] = res.medicine;
         }
         saveJson_(STORAGE_KEYS.CACHE, state.data);
+        broadcastSync('DOSE_UPDATE', { key: item.key, status: newStatus, actionTime: item.ActionTime, stockQty: item.StockQty, medicine: res.medicine || null });
         showToast(`${item.MedicineName} marked ${newStatus}.`, 'success');
         if (state.user.role === 'PARENT' || state.seniorPreviewMode) renderSeniorMode();
         else renderAllCaregiverViews();
@@ -2256,6 +2473,7 @@
     setVal('set-digest-email', s.digest_email || '');
     setVal('set-pulse-hour', s.morning_pulse_hour || 10);
     setVal('set-pulse-email', s.morning_pulse_email || s.digest_email || '');
+    setVal('set-missed-email', s.missed_dose_alert_email || s.morning_pulse_email || s.digest_email || '');
 
     const dNote = document.getElementById('digest-status-note');
     if (dNote) dNote.textContent = s.enable_email_digest ? 'Status: Daily evening digest is ENABLED.' : 'Status: Currently disabled.';
@@ -2263,6 +2481,13 @@
     if (pNote) pNote.textContent = s.enable_morning_pulse
       ? `Status: Morning Pulse check ENABLED daily at ${s.morning_pulse_hour || 10}:00.`
       : 'Status: Currently disabled.';
+    const mNote = document.getElementById('missed-status-note');
+    if (mNote) {
+      const graceVal = s.missed_dose_grace_mins || 90;
+      mNote.textContent = s.enable_missed_dose_alerts
+        ? `Status: ENABLED (every 30 mins, grace ${graceVal}m).` + (s.missed_dose_last_sent ? ` Last alert: ${s.missed_dose_last_sent}` : '')
+        : `Status: Currently disabled (uses ${graceVal}m grace period from Hub Settings).`;
+    }
 
     const sheetBtn = document.getElementById('open-family-sheet-btn');
     if (sheetBtn) {
@@ -3429,6 +3654,48 @@
       });
     });
     document.getElementById('tp-print-btn').addEventListener('click', printTravelPacker);
+
+    // Auto Missed-Dose Follow-Up trigger buttons
+    const enableMissedBtn = document.getElementById('enable-missed-btn');
+    if (enableMissedBtn) {
+      enableMissedBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiCall('manage_missed_dose_trigger', {
+            enable: true,
+            email: document.getElementById('set-missed-email').value.trim()
+          });
+          if (res && res.success) { showToast(res.message, 'success'); refreshBootstrap(true, true); }
+          else throw new Error(res.error);
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    }
+    const testMissedBtn = document.getElementById('test-missed-btn');
+    if (testMissedBtn) {
+      testMissedBtn.addEventListener('click', async () => {
+        testMissedBtn.disabled = true;
+        try {
+          const res = await apiCall('run_missed_dose_check_now', {});
+          if (res && res.success) {
+            showToast(res.message || 'Check complete.', res.sent ? 'success' : 'info');
+            refreshBootstrap(true, true);
+          } else throw new Error((res && res.error) || 'Check failed.');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          testMissedBtn.disabled = false;
+        }
+      });
+    }
+    const disableMissedBtn = document.getElementById('disable-missed-btn');
+    if (disableMissedBtn) {
+      disableMissedBtn.addEventListener('click', async () => {
+        try {
+          const res = await apiCall('manage_missed_dose_trigger', { enable: false });
+          if (res && res.success) { showToast(res.message, 'success'); refreshBootstrap(true, true); }
+          else throw new Error(res.error);
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    }
 
     // Morning Pulse Auto-Alert trigger buttons
     document.getElementById('enable-pulse-btn').addEventListener('click', async () => {
