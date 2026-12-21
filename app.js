@@ -2178,23 +2178,41 @@
       ? `Status: Morning Pulse check ENABLED daily at ${s.morning_pulse_hour || 10}:00.`
       : 'Status: Currently disabled.';
 
+    const sheetBtn = document.getElementById('open-family-sheet-btn');
+    if (sheetBtn) {
+      if (s.family_sheet_url) {
+        sheetBtn.href = s.family_sheet_url;
+        sheetBtn.hidden = false;
+      } else {
+        sheetBtn.hidden = true;
+      }
+    }
+
     const pContainer = document.getElementById('settings-parents-list');
     if (pContainer) {
-      pContainer.innerHTML = (state.data.parents || []).map((p) => `
-        <div class="appt-card">
-          <div class="card-header-row" style="margin-bottom:0;">
-            <div>
-              <h4 style="margin:0; font-size:16px;">${escapeHtml(p.FullName)} (${escapeHtml(p.RelationLabel)})</h4>
-              <div class="helper-text">Age ${escapeHtml(p.Age || '--')} &middot; BG ${escapeHtml(p.BloodGroup || '--')}</div>
+      const famParents = state.data.parents || [];
+      if (famParents.length === 0) {
+        const jCode = (state.data.settings && state.data.settings.family_join_code) || '';
+        pContainer.innerHTML = `<div class="helper-text" style="padding:12px 4px; grid-column:1 / -1;">
+          No parent profiles in this family yet. Click <strong>Add Parent Profile</strong> above, or share your Family Join Code${jCode ? ' (<strong>' + escapeHtml(jCode) + '</strong>)' : ''} so a parent can sign up and appear here automatically.
+        </div>`;
+      } else {
+        pContainer.innerHTML = famParents.map((p) => `
+          <div class="appt-card">
+            <div class="card-header-row" style="margin-bottom:0;">
+              <div>
+                <h4 style="margin:0; font-size:16px;">${escapeHtml(p.FullName)} (${escapeHtml(p.RelationLabel)})</h4>
+                <div class="helper-text">Age ${escapeHtml(p.Age || '--')} &middot; BG ${escapeHtml(p.BloodGroup || '--')}</div>
+              </div>
+              <button type="button" class="btn-soft-sm" data-edit-parent="${escapeHtml(p.ParentID)}">Edit</button>
             </div>
-            <button type="button" class="btn-soft-sm" data-edit-parent="${escapeHtml(p.ParentID)}">Edit</button>
-          </div>
-          <div class="helper-text"><strong>Targets:</strong> BP ≤ ${escapeHtml(p.BPTargetSysMax || '--')}/${escapeHtml(p.BPTargetDiaMax || '--')} &middot; Fasting ≤ ${escapeHtml(p.FastingSugarMax || '--')} &middot; Post-Meal ≤ ${escapeHtml(p.PostMealSugarMax || '--')}</div>
-          <div class="helper-text"><strong>Doctor:</strong> ${escapeHtml(p.PrimaryDoctorName || '--')}</div>
-        </div>`).join('');
-      pContainer.querySelectorAll('[data-edit-parent]').forEach((btn) => {
-        btn.addEventListener('click', () => openParentModal(btn.getAttribute('data-edit-parent')));
-      });
+            <div class="helper-text"><strong>Targets:</strong> BP ≤ ${escapeHtml(p.BPTargetSysMax || '--')}/${escapeHtml(p.BPTargetDiaMax || '--')} &middot; Fasting ≤ ${escapeHtml(p.FastingSugarMax || '--')} &middot; Post-Meal ≤ ${escapeHtml(p.PostMealSugarMax || '--')}</div>
+            <div class="helper-text"><strong>Doctor:</strong> ${escapeHtml(p.PrimaryDoctorName || '--')}</div>
+          </div>`).join('');
+        pContainer.querySelectorAll('[data-edit-parent]').forEach((btn) => {
+          btn.addEventListener('click', () => openParentModal(btn.getAttribute('data-edit-parent')));
+        });
+      }
     }
   }
 

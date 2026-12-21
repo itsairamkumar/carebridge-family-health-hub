@@ -96,8 +96,8 @@
 
           <form id="login-form" novalidate>
             <div class="field-group">
-              <label for="login-username" class="field-label">Username</label>
-              <input type="text" id="login-username" class="field-input" placeholder="e.g. admin, parent, sibling, nurse" autocomplete="username" required>
+              <label for="login-username" class="field-label">Username or Email</label>
+              <input type="text" id="login-username" class="field-input" placeholder="e.g. admin or you@example.com" autocomplete="username" required>
             </div>
 
             <div class="field-group">
@@ -894,6 +894,7 @@
                   <h3>Database &amp; Offline Backup</h3>
                   <p class="helper-text">All data lives strictly in your private Google Sheet and Drive folder.</p>
                   <div class="btn-row mt-3">
+                    <a id="open-family-sheet-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-teal-sm" hidden>Open My Google Sheet</a>
                     <button type="button" id="export-backup-btn" class="btn-dark-sm">Download JSON Backup</button>
                     <button type="button" id="setup-db-settings-btn" class="btn-soft-sm">Run Demo DB Setup</button>
                   </div>
