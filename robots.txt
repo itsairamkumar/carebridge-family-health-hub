@@ -1,7 +1,5 @@
-# CareBridge Family Health Hub — robots.txt
+# CareBridge Family Health Hub - robots.txt
 User-agent: *
 Allow: /
-Disallow: /Code.gs
 
-# Replace YOUR_DOMAIN with your deployed HTTPS domain if needed
-Sitemap: https://itsairamkumar.com/sitemap.xml
+Sitemap: https://itsairamkumar.github.io/carebridge-family-health-hub/sitemap.xml
