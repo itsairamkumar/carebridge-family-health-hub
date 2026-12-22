@@ -20,11 +20,13 @@ import { db } from './firebase.js';
 import {
   signupUser,
   loginUser,
+  loginDemoRole,
   logoutUser,
   sendPasswordReset,
   watchAuth,
   formatAuthError,
-  normalizeRole
+  normalizeRole,
+  DEMO_JOIN_CODE
 } from './auth.js';
 import {
   SLOT_ORDER,
@@ -83,10 +85,10 @@ const SLOT_BASE_MINS = {
 };
 
 const ROLE_META = {
-  ADMIN: { label: 'Admin', badgeClass: 'role-admin', avatarClass: 'role-admin' },
-  PARENT: { label: 'Parent', badgeClass: 'role-parent', avatarClass: 'role-parent' },
-  CO_CAREGIVER: { label: 'Co-Caregiver', badgeClass: 'role-co_caregiver', avatarClass: 'role-co_caregiver' },
-  ATTENDANT: { label: 'Attendant', badgeClass: 'role-attendant', avatarClass: 'role-attendant' }
+  ADMIN: { label: 'Admin', badgeClass: 'role-admin', avatarClass: 'role-admin', summary: 'Full access to all 9 views, RBAC, Audit Logs, Settings & Backups.' },
+  PARENT: { label: 'Parent', badgeClass: 'role-parent', avatarClass: 'role-parent', summary: 'Senior Parent Mode: easy medicines, routine check-ins, quick BP/sugar & own reports.' },
+  CO_CAREGIVER: { label: 'Co-Caregiver', badgeClass: 'role-co_caregiver', avatarClass: 'role-co_caregiver', summary: '7 caregiver views: mark doses, restock, vitals, upload reports & visits (no Admin/Settings).' },
+  ATTENDANT: { label: 'Attendant', badgeClass: 'role-attendant', avatarClass: 'role-attendant', summary: 'Scoped strictly to Today\'s Schedule & Vitals (Lab Reports, Visits & Settings blocked).' }
 };
 
 const PILL_COLOR_PRESETS = [
@@ -1001,6 +1003,24 @@ function isViewAllowedForRole(viewName) {
   return allowed.includes(state.user.role);
 }
 
+function syncDemoRoleBars() {
+  const isDemoHub = Boolean(state.familyInfo && state.familyInfo.joinCode === DEMO_JOIN_CODE);
+  const currentRole = state.user ? state.user.role : '';
+  const careBar = document.getElementById('demo-role-switcher-bar');
+  const senBar = document.getElementById('senior-demo-role-bar');
+  const desc = document.getElementById('demo-role-bar-desc');
+
+  if (careBar) careBar.hidden = !isDemoHub;
+  if (senBar) senBar.hidden = !isDemoHub;
+  if (desc && ROLE_META[currentRole]) {
+    desc.textContent = ROLE_META[currentRole].summary;
+  }
+  document.querySelectorAll('[data-switch-demo-role]').forEach((btn) => {
+    const active = btn.getAttribute('data-switch-demo-role') === currentRole;
+    btn.classList.toggle('active', active);
+  });
+}
+
 function enterAuthenticatedUI() {
   if (!state.user) {
     showLoginOverlay();
@@ -1008,6 +1028,7 @@ function enterAuthenticatedUI() {
   }
   document.getElementById('login-overlay').hidden = true;
   const role = state.user.role;
+  syncDemoRoleBars();
 
   if (role === 'PARENT' || state.seniorPreviewMode) {
     document.getElementById('app-shell').hidden = true;
@@ -1151,6 +1172,7 @@ function renderJoinCodeBadges() {
   const b2 = document.getElementById('settings-join-code-badge');
   if (b1) b1.textContent = code;
   if (b2) b2.textContent = code;
+  syncDemoRoleBars();
 }
 
 function renderAllCaregiverViews() {
@@ -2886,10 +2908,32 @@ async function handleSeedDemoData() {
   setTopSyncBar(true);
   try {
     await seedDemoFamilyData(state.familyId, state.user);
-    showToast('Sample parents, 8 visual medicines, vitals, reports & visits seeded!', 'success');
+    showToast('Loaded 4-role showcase data: Admin, Parent, Co-Caregiver & Attendant!', 'success');
   } catch (err) {
     showToast(err.message, 'warning');
   } finally {
+    setTopSyncBar(false);
+  }
+}
+
+async function handleEnterDemoRole(roleKey) {
+  const normRole = normalizeRole(roleKey);
+  const buttons = document.querySelectorAll('[data-demo-role], [data-switch-demo-role]');
+  buttons.forEach((b) => { b.disabled = true; });
+  setTopSyncBar(true);
+  showToast(`Opening live demo as ${getRoleLabel(normRole)}...`, 'info');
+  try {
+    state.seniorPreviewMode = false;
+    state.activeView = normRole === 'ATTENDANT' ? 'schedule' : 'dashboard';
+    await loginDemoRole(normRole, seedDemoFamilyData);
+    const meta = ROLE_META[normRole];
+    if (meta && meta.summary) {
+      showToast(`${meta.label} Demo: ${meta.summary}`, 'success');
+    }
+  } catch (err) {
+    showToast(formatAuthError(err), 'error');
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
     setTopSyncBar(false);
   }
 }
@@ -3090,21 +3134,17 @@ function bindEvents() {
   };
   suModeSel.addEventListener('change', syncSignupModeUI);
 
-  // Interactive 4-Role Quick Access Chips on Login Left Panel
-  document.querySelectorAll('[data-quick-role]').forEach((chip) => {
+  // Interactive 1-Click Live Demo Role Cards on Login Screen & In-App Switcher Bar
+  document.querySelectorAll('[data-demo-role]').forEach((chip) => {
     chip.addEventListener('click', () => {
-      const role = chip.getAttribute('data-quick-role');
-      switchAuthTab('signup');
-      if (role === 'ADMIN') {
-        suModeSel.value = 'create';
-        syncSignupModeUI();
-        document.getElementById('su-family-name').focus();
-      } else {
-        suModeSel.value = 'join';
-        syncSignupModeUI();
-        document.getElementById('su-role').value = role;
-        document.getElementById('su-join-code').focus();
-      }
+      handleEnterDemoRole(chip.getAttribute('data-demo-role'));
+    });
+  });
+  document.querySelectorAll('[data-switch-demo-role]').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      const targetRole = pill.getAttribute('data-switch-demo-role');
+      if (state.user && state.user.role === targetRole) return;
+      handleEnterDemoRole(targetRole);
     });
   });
 

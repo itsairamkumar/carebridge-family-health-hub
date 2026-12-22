@@ -18,6 +18,7 @@ import {
   addDoc,
   arrayUnion,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   serverTimestamp,
@@ -27,6 +28,46 @@ import {
 import { auth, db } from './firebase.js';
 
 let isSigningUp = false;
+let suppressAuthWatch = false;
+let activeWatchHandler = null;
+
+export const DEMO_JOIN_CODE = 'CB-DEMO';
+const DEMO_PASS = 'Demo@1234';
+
+export const DEMO_ROLE_ACCOUNTS = {
+  ADMIN: {
+    role: 'ADMIN',
+    email: 'demo.admin@carebridge.app',
+    username: 'admin.ananya',
+    fullName: 'Ananya Mehta (Family Admin)',
+    linkedParentIds: 'ALL',
+    placeholderDocId: null
+  },
+  PARENT: {
+    role: 'PARENT',
+    email: 'demo.parent@carebridge.app',
+    username: 'parents.mehta',
+    fullName: 'Rajesh & Sunita Mehta',
+    linkedParentIds: 'demo_dad,demo_mom',
+    placeholderDocId: 'demo_role_parent'
+  },
+  CO_CAREGIVER: {
+    role: 'CO_CAREGIVER',
+    email: 'demo.sibling@carebridge.app',
+    username: 'rohan.sibling',
+    fullName: 'Rohan Mehta (Co-Caregiver)',
+    linkedParentIds: 'ALL',
+    placeholderDocId: 'demo_role_co_caregiver'
+  },
+  ATTENDANT: {
+    role: 'ATTENDANT',
+    email: 'demo.nurse@carebridge.app',
+    username: 'nurse.kavita',
+    fullName: 'Sister Kavita Nair (Attendant)',
+    linkedParentIds: 'demo_dad,demo_mom',
+    placeholderDocId: 'demo_role_attendant'
+  }
+};
 
 export const ALLOWED_ROLES = ['ADMIN', 'CO_CAREGIVER', 'PARENT', 'ATTENDANT'];
 
@@ -421,11 +462,183 @@ async function waitForUserProfile(uid, attempts = 10, delayMs = 250) {
   return getUserProfile(uid);
 }
 
+async function signInOrCreateDemoAuth(acct) {
+  try {
+    const cred = await signInWithEmailAndPassword(auth, acct.email, DEMO_PASS);
+    return cred.user;
+  } catch (err) {
+    const code = (err && err.code) || '';
+    if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/invalid-login-credentials') {
+      const cred = await createUserWithEmailAndPassword(auth, acct.email, DEMO_PASS);
+      try {
+        await updateProfile(cred.user, { displayName: acct.fullName });
+      } catch { /* non-fatal */ }
+      return cred.user;
+    }
+    throw err;
+  }
+}
+
+/**
+ * 1-Click Live Firebase Demo Login for any of the 4 roles:
+ * ADMIN | PARENT | CO_CAREGIVER | ATTENDANT
+ * Auto-creates & seeds the shared "Mehta Family Care Hub (Demo)" (CB-DEMO) on first use.
+ */
+export async function loginDemoRole(roleKey, seedCallback) {
+  const normKey = normalizeRole(roleKey);
+  const targetAcct = DEMO_ROLE_ACCOUNTS[normKey] || DEMO_ROLE_ACCOUNTS.ADMIN;
+
+  suppressAuthWatch = true;
+  try {
+    let currentUser = await signInOrCreateDemoAuth(targetAcct);
+    let codeSnap = await getDoc(doc(db, 'joinCodes', DEMO_JOIN_CODE));
+    let demoFamilyId = codeSnap.exists() ? codeSnap.data().familyId : '';
+
+    // Bootstrap shared demo showcase family if CB-DEMO has never been created yet
+    if (!demoFamilyId) {
+      const adminAcct = DEMO_ROLE_ACCOUNTS.ADMIN;
+      if (normKey !== 'ADMIN') {
+        currentUser = await signInOrCreateDemoAuth(adminAcct);
+      }
+      const adminUid = currentUser.uid;
+      const nowIso = new Date().toISOString();
+
+      const famRef = await addDoc(collection(db, 'families'), {
+        familyName: 'Mehta Family Care Hub (Demo)',
+        joinCode: DEMO_JOIN_CODE,
+        ownerUid: adminUid,
+        memberUids: [adminUid],
+        createdAt: serverTimestamp()
+      });
+      demoFamilyId = famRef.id;
+
+      await setDoc(doc(db, 'joinCodes', DEMO_JOIN_CODE), {
+        familyId: demoFamilyId,
+        createdAt: serverTimestamp()
+      });
+
+      await setDoc(doc(db, 'families', demoFamilyId, 'settings', 'hub'), {
+        family_name: 'Mehta Family Care Hub (Demo)',
+        emergency_primary_name: 'Ananya Mehta',
+        emergency_primary_phone: '+919876543210',
+        local_pharmacy_name: 'Apollo Neighbourhood Pharmacy',
+        local_pharmacy_whatsapp: '919876543210',
+        default_refill_alert_days: 5,
+        missed_dose_grace_mins: 90,
+        timezone: 'Asia/Kolkata',
+        caregiver_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+        morning_pulse_hour: 10,
+        updatedAt: serverTimestamp()
+      });
+
+      await setDoc(doc(db, 'users', adminUid), {
+        name: adminAcct.fullName,
+        username: adminAcct.username,
+        email: adminAcct.email,
+        role: 'ADMIN',
+        linkedParentIds: 'ALL',
+        activeFamilyId: demoFamilyId,
+        createdAt: serverTimestamp()
+      });
+
+      await setDoc(doc(db, 'families', demoFamilyId, 'teamMembers', adminUid), {
+        UserID: adminUid,
+        Username: adminAcct.username,
+        FullName: adminAcct.fullName,
+        Email: adminAcct.email,
+        Role: 'ADMIN',
+        LinkedParentIDs: 'ALL',
+        Status: 'ACTIVE',
+        LastLogin: nowIso,
+        createdAt: serverTimestamp()
+      });
+
+      if (typeof seedCallback === 'function') {
+        await seedCallback(demoFamilyId, {
+          uid: adminUid,
+          username: adminAcct.username,
+          email: adminAcct.email,
+          role: 'ADMIN',
+          linkedParentIds: 'ALL'
+        });
+      }
+
+      if (normKey !== 'ADMIN') {
+        currentUser = await signInOrCreateDemoAuth(targetAcct);
+      }
+    }
+
+    // Ensure target demo account is a member of demoFamilyId with clean RBAC profile
+    const uid = currentUser.uid;
+    const nowIso = new Date().toISOString();
+    await updateDoc(doc(db, 'families', demoFamilyId), {
+      memberUids: arrayUnion(uid)
+    });
+
+    await setDoc(doc(db, 'users', uid), {
+      name: targetAcct.fullName,
+      username: targetAcct.username,
+      email: targetAcct.email,
+      role: targetAcct.role,
+      linkedParentIds: targetAcct.linkedParentIds,
+      activeFamilyId: demoFamilyId,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    await setDoc(doc(db, 'families', demoFamilyId, 'teamMembers', uid), {
+      UserID: uid,
+      Username: targetAcct.username,
+      FullName: targetAcct.fullName,
+      Email: targetAcct.email,
+      Role: targetAcct.role,
+      LinkedParentIDs: targetAcct.linkedParentIds,
+      Status: 'ACTIVE',
+      LastLogin: nowIso,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+
+    // Remove static showcase placeholder doc once the real demo role account joins
+    if (targetAcct.placeholderDocId) {
+      try {
+        await deleteDoc(doc(db, 'families', demoFamilyId, 'teamMembers', targetAcct.placeholderDocId));
+      } catch { /* ignore */ }
+    }
+
+    // If ADMIN opened an existing demo family whose records were cleared, re-seed automatically
+    if (normKey === 'ADMIN' && typeof seedCallback === 'function') {
+      const dadSnap = await getDoc(doc(db, 'families', demoFamilyId, 'members', 'demo_dad'));
+      if (!dadSnap.exists()) {
+        await seedCallback(demoFamilyId, {
+          uid,
+          username: targetAcct.username,
+          email: targetAcct.email,
+          role: 'ADMIN',
+          linkedParentIds: 'ALL'
+        });
+      }
+    }
+
+    await logAuthAudit(
+      demoFamilyId,
+      { username: targetAcct.username, role: targetAcct.role },
+      'DEMO_ROLE_LOGIN',
+      `Entered live showcase as ${targetAcct.role} (${targetAcct.fullName})`
+    );
+  } finally {
+    suppressAuthWatch = false;
+  }
+
+  if (activeWatchHandler && auth.currentUser) {
+    await activeWatchHandler(auth.currentUser);
+  }
+}
+
 /**
  * Listen to Firebase Auth state changes and pass normalized RBAC session info.
  */
 export function watchAuth(callback) {
-  return onAuthStateChanged(auth, async (user) => {
+  const handleUser = async (user) => {
+    if (suppressAuthWatch) return;
     if (!user) {
       callback({ user: null, profile: null, familyId: null, family: null });
       return;
@@ -475,5 +688,8 @@ export function watchAuth(callback) {
     } catch (err) {
       callback({ user, profile: null, familyId: null, family: null, error: err });
     }
-  });
+  };
+
+  activeWatchHandler = handleUser;
+  return onAuthStateChanged(auth, handleUser);
 }

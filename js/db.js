@@ -861,14 +861,15 @@ export async function updateHubSettings(familyId, actor, settingsPatch) {
 }
 
 /* ==========================================================================
-   1-CLICK DEMO DATABASE SEEDER (ADMIN ONLY)
+   1-CLICK ALL-ROLES DEMO DATABASE SEEDER (ADMIN ONLY — IDEMPOTENT)
    ========================================================================== */
 export async function seedDemoFamilyData(familyId, actor) {
   assertRole(actor, ['ADMIN']);
-  const existingParents = await getDocs(famCol(familyId, 'members'));
-  if (!existingParents.empty) {
-    throw new Error('Your family already has member profiles. Demo setup only runs when profiles are empty.');
-  }
+
+  const existingTeamSnap = await getDocs(famCol(familyId, 'teamMembers'));
+  const existingRoles = new Set(
+    existingTeamSnap.docs.map((d) => normalizeRole((d.data() || {}).Role))
+  );
 
   const today = new Date();
   const ymd = (offsetDays) => {
@@ -876,107 +877,267 @@ export async function seedDemoFamilyData(familyId, actor) {
     d.setDate(d.getDate() + offsetDays);
     return d.toISOString().slice(0, 10);
   };
+  const isoAgoMins = (mins) => new Date(Date.now() - mins * 60000).toISOString();
   const todayStr = ymd(0);
 
-  // 1. Seed 2 Parents (Rajesh Mehta & Sunita Mehta)
-  const dadRef = doc(famCol(familyId, 'members'));
-  const momRef = doc(famCol(familyId, 'members'));
+  const dadId = 'demo_dad';
+  const momId = 'demo_mom';
+  const dadRef = doc(db, 'families', familyId, 'members', dadId);
+  const momRef = doc(db, 'families', familyId, 'members', momId);
   const batch = writeBatch(db);
 
+  // 1. Seed 2 Complete Parent Profiles (Father & Mother)
   batch.set(dadRef, {
-    FullName: 'Rajesh Mehta', RelationLabel: 'Father', Age: 68, Gender: 'Male', BloodGroup: 'O+',
-    Allergies: 'Sulfa drugs (Sample)', ConditionsNote: 'Morning brisk walk & blood pressure log',
-    PrimaryDoctorName: 'Dr. Vikram Deshmukh', PrimaryDoctorPhone: '+919820011223',
-    HospitalName: 'Sahyadri Multispeciality Hospital', EmergencyNote: 'Keep morning BP tablet strip in wallet.',
-    BPTargetSysMax: 135, BPTargetDiaMax: 85, FastingSugarMax: 120, PostMealSugarMax: 160,
-    LastCheckInAt: new Date().toISOString(), Status: 'ACTIVE', MemberRole: 'PARENT', createdAt: serverTimestamp()
-  });
+    FullName: 'Rajesh Mehta',
+    RelationLabel: 'Father',
+    Age: 68,
+    Gender: 'Male',
+    BloodGroup: 'O+',
+    Allergies: 'Sulfa drugs (Sample)',
+    ConditionsNote: 'Morning brisk walk & blood pressure log',
+    PrimaryDoctorName: 'Dr. Vikram Deshmukh',
+    PrimaryDoctorPhone: '+919820011223',
+    HospitalName: 'Sahyadri Multispeciality Hospital',
+    EmergencyNote: 'Keep morning BP tablet strip in wallet.',
+    BPTargetSysMax: 135,
+    BPTargetDiaMax: 85,
+    FastingSugarMax: 120,
+    PostMealSugarMax: 160,
+    LastCheckInAt: isoAgoMins(25),
+    Status: 'ACTIVE',
+    MemberRole: 'PARENT',
+    updatedAt: serverTimestamp()
+  }, { merge: true });
 
   batch.set(momRef, {
-    FullName: 'Sunita Mehta', RelationLabel: 'Mother', Age: 64, Gender: 'Female', BloodGroup: 'B+',
-    Allergies: 'None documented', ConditionsNote: 'Morning thyroid tablet 30m before tea',
-    PrimaryDoctorName: 'Dr. Meera Kulkarni', PrimaryDoctorPhone: '+919820044556',
-    HospitalName: 'Deenanath Care Clinic', EmergencyNote: 'Carries eye lubricant drops.',
-    BPTargetSysMax: 130, BPTargetDiaMax: 85, FastingSugarMax: 115, PostMealSugarMax: 155,
-    LastCheckInAt: '', Status: 'ACTIVE', MemberRole: 'PARENT', createdAt: serverTimestamp()
-  });
+    FullName: 'Sunita Mehta',
+    RelationLabel: 'Mother',
+    Age: 64,
+    Gender: 'Female',
+    BloodGroup: 'B+',
+    Allergies: 'Mild penicillin sensitivity (Sample)',
+    ConditionsNote: 'Morning thyroid tablet 30m before tea',
+    PrimaryDoctorName: 'Dr. Meera Kulkarni',
+    PrimaryDoctorPhone: '+919820044556',
+    HospitalName: 'Deenanath Care Clinic',
+    EmergencyNote: 'Carries lubricating eye drops.',
+    BPTargetSysMax: 130,
+    BPTargetDiaMax: 85,
+    FastingSugarMax: 115,
+    PostMealSugarMax: 155,
+    LastCheckInAt: isoAgoMins(95),
+    Status: 'ACTIVE',
+    MemberRole: 'PARENT',
+    updatedAt: serverTimestamp()
+  }, { merge: true });
 
-  // 2. Seed 8 Visual Sample Medicines (including low-stock & out-of-stock examples)
+  // 2. Seed Showcase Team Member Accounts for ALL Remaining Roles (PARENT, CO_CAREGIVER, ATTENDANT)
+  if (!existingRoles.has('PARENT')) {
+    batch.set(doc(db, 'families', familyId, 'teamMembers', 'demo_role_parent'), {
+      UserID: 'demo_role_parent',
+      Username: 'parents.mehta',
+      FullName: 'Rajesh & Sunita Mehta (Demo Parent)',
+      Email: 'demo.parent@carebridge.app',
+      Role: 'PARENT',
+      LinkedParentIDs: `${dadId},${momId}`,
+      Status: 'ACTIVE',
+      LastLogin: isoAgoMins(25),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  }
+
+  if (!existingRoles.has('CO_CAREGIVER')) {
+    batch.set(doc(db, 'families', familyId, 'teamMembers', 'demo_role_co_caregiver'), {
+      UserID: 'demo_role_co_caregiver',
+      Username: 'rohan.sibling',
+      FullName: 'Rohan Mehta (Co-Caregiver / Sibling)',
+      Email: 'demo.sibling@carebridge.app',
+      Role: 'CO_CAREGIVER',
+      LinkedParentIDs: 'ALL',
+      Status: 'ACTIVE',
+      LastLogin: isoAgoMins(140),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  }
+
+  if (!existingRoles.has('ATTENDANT')) {
+    batch.set(doc(db, 'families', familyId, 'teamMembers', 'demo_role_attendant'), {
+      UserID: 'demo_role_attendant',
+      Username: 'nurse.kavita',
+      FullName: 'Sister Kavita Nair (Home Attendant)',
+      Email: 'demo.nurse@carebridge.app',
+      Role: 'ATTENDANT',
+      LinkedParentIDs: `${dadId},${momId}`,
+      Status: 'ACTIVE',
+      LastLogin: isoAgoMins(45),
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  }
+
+  // 3. Seed 8 Visual Sample Medicines across all 4 slots (Morning, Afternoon, Evening, Night)
   const demoMeds = [
-    { ParentID: dadRef.id, MedicineName: 'Morning BP Tablet (Demo)', GenericComposition: 'Sample Amlo 5mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Pressure', MealTiming: 'After Food', slots: ['Morning'], PillColorName: 'Sky Blue', PillColorHex: '#60A5FA', PillShape: 'round', StockQty: 22, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
-    { ParentID: dadRef.id, MedicineName: 'Glycemic Support (Demo)', GenericComposition: 'Sample Met 500mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Sugar', MealTiming: 'With Food', slots: ['Morning', 'Night'], PillColorName: 'Soft White', PillColorHex: '#F3F4F6', PillShape: 'oval', StockQty: 6, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
-    { ParentID: dadRef.id, MedicineName: 'Evening Lipid Tablet (Demo)', GenericComposition: 'Sample Statin 10mg', DosageLabel: '1 tablet', PurposeTag: 'Lipid Care', MealTiming: 'After Food', slots: ['Night'], PillColorName: 'Warm Peach', PillColorHex: '#FDBA74', PillShape: 'round', StockQty: 0, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
-    { ParentID: dadRef.id, MedicineName: 'Vitamin D3 Capsule (Demo)', GenericComposition: 'Cholecalciferol', DosageLabel: '1 capsule', PurposeTag: 'Supplement', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Amber Gold', PillColorHex: '#F59E0B', PillShape: 'capsule', StockQty: 18, StockUnit: 'Capsules', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
-    { ParentID: momRef.id, MedicineName: 'Thyroid Morning Tablet (Demo)', GenericComposition: 'Sample Thyro 50mcg', DosageLabel: '1 tablet', PurposeTag: 'Thyroid', MealTiming: 'Before Food', slots: ['Morning'], PillColorName: 'Blush Pink', PillColorHex: '#F9A8D4', PillShape: 'round', StockQty: 26, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
-    { ParentID: momRef.id, MedicineName: 'Calcium & Bone Tablet (Demo)', GenericComposition: 'Calcium Citrate', DosageLabel: '1 tablet', PurposeTag: 'Bone Health', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Ivory Cream', PillColorHex: '#EFE6D5', PillShape: 'oval', StockQty: 3, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
-    { ParentID: momRef.id, MedicineName: 'Joint Comfort Strip (Demo)', GenericComposition: 'Mobility Support', DosageLabel: '1 tablet', PurposeTag: 'Joint Care', MealTiming: 'With Food', slots: ['Evening'], PillColorName: 'Sage Mint', PillColorHex: '#6EE7B7', PillShape: 'strip', StockQty: 15, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
-    { ParentID: momRef.id, MedicineName: 'Eye Lubricant Drops (Demo)', GenericComposition: 'Carboxymethylcellulose', DosageLabel: '2 drops', PurposeTag: 'Eye Care', MealTiming: 'After Food', slots: ['Morning', 'Night'], PillColorName: 'Clinical Teal', PillColorHex: '#0F766E', PillShape: 'dropper', StockQty: 24, StockUnit: 'Drops', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' }
+    { id: 'demo_med_1', ParentID: dadId, MedicineName: 'Morning BP Tablet (Demo)', GenericComposition: 'Sample Amlo 5mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Pressure', MealTiming: 'After Food', slots: ['Morning'], PillColorName: 'Sky Blue', PillColorHex: '#60A5FA', PillShape: 'round', StockQty: 22, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh', Instructions: 'Take after breakfast with water.' },
+    { id: 'demo_med_2', ParentID: dadId, MedicineName: 'Glycemic Support (Demo)', GenericComposition: 'Sample Met 500mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Sugar', MealTiming: 'With Food', slots: ['Morning', 'Night'], PillColorName: 'Soft White', PillColorHex: '#F3F4F6', PillShape: 'oval', StockQty: 6, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh', Instructions: 'Low stock sample — triggers Refill Soon alert.' },
+    { id: 'demo_med_3', ParentID: dadId, MedicineName: 'Evening Lipid Tablet (Demo)', GenericComposition: 'Sample Statin 10mg', DosageLabel: '1 tablet', PurposeTag: 'Lipid Care', MealTiming: 'After Food', slots: ['Night'], PillColorName: 'Warm Peach', PillColorHex: '#FDBA74', PillShape: 'round', StockQty: 0, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh', Instructions: 'Out-of-stock sample — triggers WhatsApp refill order.' },
+    { id: 'demo_med_4', ParentID: dadId, MedicineName: 'Vitamin D3 Capsule (Demo)', GenericComposition: 'Cholecalciferol', DosageLabel: '1 capsule', PurposeTag: 'Supplement', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Amber Gold', PillColorHex: '#F59E0B', PillShape: 'capsule', StockQty: 18, StockUnit: 'Capsules', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh', Instructions: 'Take after lunch.' },
+    { id: 'demo_med_5', ParentID: momId, MedicineName: 'Thyroid Morning Tablet (Demo)', GenericComposition: 'Sample Thyro 50mcg', DosageLabel: '1 tablet', PurposeTag: 'Thyroid', MealTiming: 'Before Food', slots: ['Morning'], PillColorName: 'Blush Pink', PillColorHex: '#F9A8D4', PillShape: 'round', StockQty: 26, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni', Instructions: '30 mins before morning tea.' },
+    { id: 'demo_med_6', ParentID: momId, MedicineName: 'Calcium & Bone Tablet (Demo)', GenericComposition: 'Calcium Citrate', DosageLabel: '1 tablet', PurposeTag: 'Bone Health', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Ivory Cream', PillColorHex: '#EFE6D5', PillShape: 'oval', StockQty: 3, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni', Instructions: 'Low stock sample (~3 days left).' },
+    { id: 'demo_med_7', ParentID: momId, MedicineName: 'Joint Comfort Strip (Demo)', GenericComposition: 'Mobility Support', DosageLabel: '1 tablet', PurposeTag: 'Joint Care', MealTiming: 'With Food', slots: ['Evening'], PillColorName: 'Sage Mint', PillColorHex: '#6EE7B7', PillShape: 'strip', StockQty: 15, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni', Instructions: 'Take with evening snack.' },
+    { id: 'demo_med_8', ParentID: momId, MedicineName: 'Eye Lubricant Drops (Demo)', GenericComposition: 'Carboxymethylcellulose', DosageLabel: '2 drops', PurposeTag: 'Eye Care', MealTiming: 'After Food', slots: ['Morning', 'Night'], PillColorName: 'Clinical Teal', PillColorHex: '#0F766E', PillShape: 'dropper', StockQty: 24, StockUnit: 'Drops', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni', Instructions: '2 drops in each eye.' }
   ];
 
-  const medRefs = demoMeds.map((m) => {
-    const r = doc(famCol(familyId, 'medicines'));
-    batch.set(r, { ...m, DosesPerDay: m.slots.length, Status: 'ACTIVE', createdAt: serverTimestamp() });
-    return r.id;
+  demoMeds.forEach((m) => {
+    const { id, ...rest } = m;
+    batch.set(doc(db, 'families', familyId, 'medicines', id), {
+      ...rest,
+      DosesPerDay: m.slots.length,
+      Status: 'ACTIVE',
+      updatedAt: serverTimestamp()
+    }, { merge: true });
   });
 
-  // 3. Seed sample today's DoseLogs
-  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_${medRefs[0]}_Morning`), {
-    Date: todayStr, ParentID: dadRef.id, MedicineID: medRefs[0], MedicineName: demoMeds[0].MedicineName,
-    Slot: 'Morning', Status: 'TAKEN', ActionTime: '08:15 AM', MarkedBy: actor.username, loggedAt: serverTimestamp()
+  // 4. Seed Multi-Role DoseLogs for Today (marked by Nurse, Parent & Co-Caregiver)
+  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_demo_med_1_Morning`), {
+    Date: todayStr, ParentID: dadId, MedicineID: 'demo_med_1', MedicineName: demoMeds[0].MedicineName,
+    Slot: 'Morning', Status: 'TAKEN', ActionTime: '08:15 AM', MarkedBy: 'nurse.kavita', loggedAt: serverTimestamp()
   });
-  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_${medRefs[4]}_Morning`), {
-    Date: todayStr, ParentID: momRef.id, MedicineID: medRefs[4], MedicineName: demoMeds[4].MedicineName,
-    Slot: 'Morning', Status: 'TAKEN', ActionTime: '07:05 AM', MarkedBy: actor.username, loggedAt: serverTimestamp()
+  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_demo_med_5_Morning`), {
+    Date: todayStr, ParentID: momId, MedicineID: 'demo_med_5', MedicineName: demoMeds[4].MedicineName,
+    Slot: 'Morning', Status: 'TAKEN', ActionTime: '07:05 AM', MarkedBy: 'parents.mehta', loggedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_demo_med_8_Morning`), {
+    Date: todayStr, ParentID: momId, MedicineID: 'demo_med_8', MedicineName: demoMeds[7].MedicineName,
+    Slot: 'Morning', Status: 'TAKEN', ActionTime: '08:30 AM', MarkedBy: 'rohan.sibling', loggedAt: serverTimestamp()
   });
 
-  // 4. Seed 7 days of Vitals for Dad & Mom
+  // 5. Seed Multi-Day Daily Routines & Walk Streaks (3-day streak for Father, 2-day streak for Mother)
+  [-2, -1, 0].forEach((offset) => {
+    const dStr = ymd(offset);
+    batch.set(doc(db, 'families', familyId, 'dailyRoutines', `${dStr}_${dadId}`), {
+      Date: dStr,
+      ParentID: dadId,
+      WaterGlasses: offset === 0 ? 6 : 8,
+      WalkMinutes: offset === 0 ? 35 : 30,
+      meals: { breakfast: true, lunch: true, tea: offset !== 0, dinner: offset !== 0 },
+      SleepQuality: 'Good',
+      Mood: 'Good',
+      UpdatedBy: 'parents.mehta',
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
+  [-1, 0].forEach((offset) => {
+    const dStr = ymd(offset);
+    batch.set(doc(db, 'families', familyId, 'dailyRoutines', `${dStr}_${momId}`), {
+      Date: dStr,
+      ParentID: momId,
+      WaterGlasses: offset === 0 ? 5 : 7,
+      WalkMinutes: offset === 0 ? 25 : 20,
+      meals: { breakfast: true, lunch: true, tea: true, dinner: offset !== 0 },
+      SleepQuality: 'Good',
+      Mood: offset === 0 ? 'Good' : 'Okay',
+      UpdatedBy: 'nurse.kavita',
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
+
+  // 6. Seed 7 Days of Multi-Role Vitals for Father & Mother
   const dadSys = [128, 132, 138, 129, 131, 134, 130];
   const dadDia = [80, 82, 87, 79, 81, 84, 80];
   const dadSug = [110, 148, 116, 165, 112, 142, 114];
+  const loggers = ['nurse.kavita', 'parents.mehta', 'rohan.sibling', actor.username || 'admin'];
   for (let i = 6; i >= 0; i--) {
     const idx = 6 - i;
     const dStr = ymd(-i);
     const sType = idx % 2 === 1 ? 'Post-Meal' : 'Fasting';
-    batch.set(doc(famCol(familyId, 'vitals')), {
-      Date: dStr, Timestamp: `${dStr}T08:30:00.000Z`, ParentID: dadRef.id,
+    batch.set(doc(db, 'families', familyId, 'vitals', `demo_vit_dad_${idx}`), {
+      Date: dStr, Timestamp: `${dStr}T08:30:00.000Z`, ParentID: dadId,
       SystolicBP: dadSys[idx], DiastolicBP: dadDia[idx], PulseBPM: 72 + (idx % 4),
       BloodSugar: dadSug[idx], SugarType: sType, SpO2: 98, TempF: 98.2, WeightKg: 72.0,
       CustomFlag: (dadSys[idx] > 135 || (sType === 'Post-Meal' && dadSug[idx] > 160)) ? 'ABOVE_TARGET' : 'WITHIN_TARGET',
-      Notes: idx === 2 ? 'After morning walk (demo)' : '', LoggedBy: actor.username, recordedAt: serverTimestamp()
+      Notes: idx === 6 ? 'Morning check by Home Attendant' : (idx === 2 ? 'After brisk walk' : ''),
+      LoggedBy: loggers[idx % loggers.length],
+      recordedAt: serverTimestamp()
     });
   }
+  const momReadings = [
+    { offset: -4, sys: 124, dia: 78, sug: 106, sType: 'Fasting', by: 'parents.mehta', note: 'Logged via Senior Parent Mode' },
+    { offset: -2, sys: 128, dia: 81, sug: 146, sType: 'Post-Meal', by: 'nurse.kavita', note: '2h after lunch' },
+    { offset: 0, sys: 122, dia: 79, sug: 108, sType: 'Fasting', by: 'rohan.sibling', note: 'Morning fasting reading' }
+  ];
+  momReadings.forEach((mr, idx) => {
+    const dStr = ymd(mr.offset);
+    batch.set(doc(db, 'families', familyId, 'vitals', `demo_vit_mom_${idx}`), {
+      Date: dStr, Timestamp: `${dStr}T08:15:00.000Z`, ParentID: momId,
+      SystolicBP: mr.sys, DiastolicBP: mr.dia, PulseBPM: 74,
+      BloodSugar: mr.sug, SugarType: mr.sType, SpO2: 99, TempF: 98.1, WeightKg: 63.5,
+      CustomFlag: 'WITHIN_TARGET', Notes: mr.note, LoggedBy: mr.by, recordedAt: serverTimestamp()
+    });
+  });
 
-  // 5. Seed Sample Reports & Appointments
-  batch.set(doc(famCol(familyId, 'labReports')), {
-    Date: ymd(-5), ParentID: dadRef.id, Title: 'Quarterly HbA1c & Lipid Panel (Sample)',
+  // 7. Seed 3 Sample Lab Reports (accessible to ADMIN, CO_CAREGIVER, PARENT — hidden from ATTENDANT)
+  batch.set(doc(db, 'families', familyId, 'labReports', 'demo_rep_1'), {
+    Date: ymd(-5), ParentID: dadId, Title: 'Quarterly HbA1c & Lipid Panel (Sample)',
     Category: 'Blood Test', LabOrDoctorName: 'ThyroCare Diagnostics',
-    SummaryNotes: 'Sample demo report metadata. Upload a real PDF or photo to preview files from your Firestore vault.',
+    SummaryNotes: 'Uploaded by Co-Caregiver (Rohan). Upload a real PDF/photo to preview binary files from your Firestore vault.',
     DriveFileID: 'DEMO_SAMPLE', MimeType: 'application/pdf', FileSizeKB: 320, ChunkCount: 0,
-    tags: ['Quarterly', 'Demo'], UploadedBy: actor.username, createdAt: serverTimestamp()
+    tags: ['Quarterly', 'HbA1c', 'Demo'], UploadedBy: 'rohan.sibling', createdAt: serverTimestamp()
   });
-  batch.set(doc(famCol(familyId, 'labReports')), {
-    Date: ymd(-12), ParentID: momRef.id, Title: 'Thyroid & Vitamin D Profile (Sample)',
+  batch.set(doc(db, 'families', familyId, 'labReports', 'demo_rep_2'), {
+    Date: ymd(-9), ParentID: dadId, Title: 'Cardiology Follow-Up Prescription (Sample)',
+    Category: 'Prescription', LabOrDoctorName: 'Dr. Vikram Deshmukh',
+    SummaryNotes: 'Uploaded by Family Admin. Visible to Admin, Co-Caregiver & Father in Senior Mode (blocked for Attendant).',
+    DriveFileID: 'DEMO_SAMPLE', MimeType: 'application/pdf', FileSizeKB: 210, ChunkCount: 0,
+    tags: ['Prescription', 'BP'], UploadedBy: actor.username || 'admin', createdAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'families', familyId, 'labReports', 'demo_rep_3'), {
+    Date: ymd(-12), ParentID: momId, Title: 'Thyroid & Vitamin D Profile (Sample)',
     Category: 'Blood Test', LabOrDoctorName: 'Deenanath Lab',
-    SummaryNotes: 'Sample demo report record for Mother.',
+    SummaryNotes: 'Sample thyroid & bone health panel for Mother.',
     DriveFileID: 'DEMO_SAMPLE', MimeType: 'application/pdf', FileSizeKB: 280, ChunkCount: 0,
-    tags: ['Thyroid', 'Demo'], UploadedBy: actor.username, createdAt: serverTimestamp()
+    tags: ['Thyroid', 'Demo'], UploadedBy: actor.username || 'admin', createdAt: serverTimestamp()
   });
 
-  batch.set(doc(famCol(familyId, 'appointments')), {
-    ParentID: dadRef.id, Date: ymd(4), Time: '10:30', DoctorName: 'Dr. Vikram Deshmukh',
+  // 8. Seed 3 Doctor Visits (2 Upcoming + 1 Completed with Post-Visit Notes)
+  batch.set(doc(db, 'families', familyId, 'appointments', 'demo_appt_1'), {
+    ParentID: dadId, Date: ymd(4), Time: '10:30', DoctorName: 'Dr. Vikram Deshmukh',
     Specialty: 'Cardiology / Internal Medicine', ClinicHospital: 'Sahyadri Multispeciality Hospital',
     Purpose: 'Quarterly BP & Sugar Log Review',
-    QuestionsChecklist: 'Share 30-day BP & Sugar printout\nConfirm evening tablet refill quantity',
-    PostVisitNotes: '', Status: 'UPCOMING', createdAt: serverTimestamp()
+    QuestionsChecklist: 'Share 30-day BP & Sugar printout\nConfirm evening lipid tablet refill quantity',
+    PostVisitNotes: '', Status: 'UPCOMING', updatedAt: serverTimestamp()
   });
-  batch.set(doc(famCol(familyId, 'appointments')), {
-    ParentID: momRef.id, Date: ymd(9), Time: '17:00', DoctorName: 'Dr. Meera Kulkarni',
+  batch.set(doc(db, 'families', familyId, 'appointments', 'demo_appt_2'), {
+    ParentID: momId, Date: ymd(9), Time: '17:00', DoctorName: 'Dr. Meera Kulkarni',
     Specialty: 'General Physician', ClinicHospital: 'Deenanath Care Clinic',
     Purpose: 'Thyroid Follow-Up & Calcium Refill',
     QuestionsChecklist: 'Review latest blood test report\nCheck afternoon calcium timing',
-    PostVisitNotes: '', Status: 'UPCOMING', createdAt: serverTimestamp()
+    PostVisitNotes: '', Status: 'UPCOMING', updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'families', familyId, 'appointments', 'demo_appt_3'), {
+    ParentID: dadId, Date: ymd(-18), Time: '11:00', DoctorName: 'Dr. Vikram Deshmukh',
+    Specialty: 'Cardiology / Internal Medicine', ClinicHospital: 'Sahyadri Multispeciality Hospital',
+    Purpose: 'Routine Blood Pressure Check',
+    QuestionsChecklist: 'Reviewed morning walk routine',
+    PostVisitNotes: 'Continue 30-min morning walk and daily BP logbook.', Status: 'COMPLETED', updatedAt: serverTimestamp()
+  });
+
+  // 9. Seed Multi-Role Audit Logs demonstrating what each of the 4 roles does
+  const demoAudits = [
+    { id: 'demo_audit_1', minsAgo: 180, Username: actor.username || 'admin.ananya', Role: 'ADMIN', Action: 'HUB_CONFIGURED', Details: 'Admin configured Parent target thresholds, prescriptions & RBAC access.' },
+    { id: 'demo_audit_2', minsAgo: 135, Username: 'rohan.sibling', Role: 'CO_CAREGIVER', Action: 'REPORT_UPLOADED', Details: 'Co-Caregiver uploaded "Quarterly HbA1c & Lipid Panel" & scheduled Dr. Deshmukh visit.' },
+    { id: 'demo_audit_3', minsAgo: 45, Username: 'nurse.kavita', Role: 'ATTENDANT', Action: 'DOSE_LOG', Details: 'Home Attendant marked Father Morning BP Tablet -> TAKEN & logged BP 130/80.' },
+    { id: 'demo_audit_4', minsAgo: 25, Username: 'parents.mehta', Role: 'PARENT', Action: 'PARENT_CHECKIN', Details: 'Father tapped "I\'m Okay Today" & logged 35m walk + 6 glasses water in Senior Mode.' }
+  ];
+  demoAudits.forEach((a) => {
+    batch.set(doc(db, 'families', familyId, 'auditLogs', a.id), {
+      Timestamp: isoAgoMins(a.minsAgo),
+      Username: a.Username,
+      Role: a.Role,
+      Action: a.Action,
+      Details: a.Details,
+      createdAt: serverTimestamp()
+    });
   });
 
   await batch.commit();
-  await writeAudit(familyId, actor, 'DEMO_DB_SEEDED', 'Seeded sample parents, visual medicines, vitals, reports & appointments');
+  await writeAudit(familyId, actor, 'DEMO_DB_SEEDED', 'Loaded complete 4-role showcase dataset (Admin, Parent, Co-Caregiver, Attendant)');
 }

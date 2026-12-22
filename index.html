@@ -63,25 +63,26 @@
         </div>
 
         <div class="login-demo-card">
-          <div class="demo-card-title">4-Role Family Access (Click a role to Sign Up)</div>
+          <div class="demo-card-title">1-Click Live Demo (Explore All 4 Roles)</div>
           <div class="demo-creds-grid">
-            <button type="button" class="role-chip" data-quick-role="ADMIN">
+            <button type="button" class="role-chip" data-demo-role="ADMIN">
               <span class="role-dot dot-admin"></span>
-              <span><strong>Family Admin</strong><br><small>Create private family hub</small></span>
+              <span><strong>Family Admin</strong><br><small>Full 9 views + RBAC</small></span>
             </button>
-            <button type="button" class="role-chip" data-quick-role="PARENT">
+            <button type="button" class="role-chip" data-demo-role="PARENT">
               <span class="role-dot dot-parent"></span>
-              <span><strong>Parent Mode</strong><br><small>Join with Family Code</small></span>
+              <span><strong>Parent Mode</strong><br><small>Senior-friendly view</small></span>
             </button>
-            <button type="button" class="role-chip" data-quick-role="CO_CAREGIVER">
+            <button type="button" class="role-chip" data-demo-role="CO_CAREGIVER">
               <span class="role-dot dot-sibling"></span>
-              <span><strong>Co-Caregiver</strong><br><small>Sibling / Spouse access</small></span>
+              <span><strong>Co-Caregiver</strong><br><small>Sibling / Spouse (7 views)</small></span>
             </button>
-            <button type="button" class="role-chip" data-quick-role="ATTENDANT">
+            <button type="button" class="role-chip" data-demo-role="ATTENDANT">
               <span class="role-dot dot-nurse"></span>
               <span><strong>Attendant</strong><br><small>Schedule &amp; Vitals only</small></span>
             </button>
           </div>
+          <p class="demo-card-subnote">Demo Join Code: <strong>CB-DEMO</strong> &middot; Password: <strong>Demo@1234</strong></p>
         </div>
       </div>
 
@@ -271,6 +272,20 @@
           </button>
         </div>
       </header>
+
+      <!-- LIVE DEMO ROLE SWITCHER BAR (Visible inside CB-DEMO showcase hub) -->
+      <div id="demo-role-switcher-bar" class="demo-role-bar" hidden>
+        <div class="demo-role-bar-lead">
+          <span class="pill-tag badge-within">DEMO HUB &middot; CB-DEMO</span>
+          <span id="demo-role-bar-desc" class="helper-text">Switch roles to compare exact permissions live:</span>
+        </div>
+        <div class="demo-role-bar-chips" role="group" aria-label="Switch demo role">
+          <button type="button" class="demo-role-pill" data-switch-demo-role="ADMIN">Admin</button>
+          <button type="button" class="demo-role-pill" data-switch-demo-role="PARENT">Parent</button>
+          <button type="button" class="demo-role-pill" data-switch-demo-role="CO_CAREGIVER">Co-Caregiver</button>
+          <button type="button" class="demo-role-pill" data-switch-demo-role="ATTENDANT">Attendant</button>
+        </div>
+      </div>
 
       <!-- MAIN BODY WITH DETACHED VERTICAL PILL SIDEBAR -->
       <div class="shell-body">
@@ -752,6 +767,77 @@
 
             <div class="surface-card table-card">
               <div class="card-header-row">
+                <h3>Role Permissions Guide (What Each Role Can Do)</h3>
+                <span class="helper-text">Quick reference comparing all 4 CareBridge family roles.</span>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table compact role-matrix-table">
+                  <thead>
+                    <tr>
+                      <th>Feature / Screen</th>
+                      <th>Admin</th>
+                      <th>Co-Caregiver</th>
+                      <th>Parent</th>
+                      <th>Attendant</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Overview Dashboard</strong></td>
+                      <td><span class="perm-yes">Full</span></td>
+                      <td><span class="perm-yes">View</span></td>
+                      <td><span class="perm-no">Senior Mode</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Today&rsquo;s Schedule (Mark Taken / Skip)</strong></td>
+                      <td><span class="perm-yes">Full</span></td>
+                      <td><span class="perm-yes">Full</span></td>
+                      <td><span class="perm-yes">Own Meds</span></td>
+                      <td><span class="perm-yes">Mark / Skip</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Medicines, Add / Edit / Archive &amp; Refill</strong></td>
+                      <td><span class="perm-yes">Full CRUD</span></td>
+                      <td><span class="perm-yes">View &amp; Restock</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Vitals Log &amp; Trend Charts</strong></td>
+                      <td><span class="perm-yes">Full + Delete</span></td>
+                      <td><span class="perm-yes">Log + Charts</span></td>
+                      <td><span class="perm-yes">Quick Log</span></td>
+                      <td><span class="perm-yes">Log Only</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Private Lab Reports Vault</strong></td>
+                      <td><span class="perm-yes">Upload / Delete</span></td>
+                      <td><span class="perm-yes">Upload / View</span></td>
+                      <td><span class="perm-yes">Own Read-Only</span></td>
+                      <td><span class="perm-no">Blocked</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Doctor Visits &amp; Emergency Card</strong></td>
+                      <td><span class="perm-yes">Full CRUD</span></td>
+                      <td><span class="perm-yes">Edit / Print</span></td>
+                      <td><span class="perm-yes">Print Card</span></td>
+                      <td><span class="perm-no">Blocked</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong>Users, RBAC, Audit Logs &amp; Settings</strong></td>
+                      <td><span class="perm-yes">Admin Only</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                      <td><span class="perm-no">&mdash;</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="surface-card table-card">
+              <div class="card-header-row">
                 <h3>Recent Security &amp; Activity Audit Logs (Latest 60)</h3>
                 <span class="helper-text">Real-time Cloud Firestore audit trail.</span>
               </div>
@@ -892,10 +978,10 @@
 
                 <div class="surface-card">
                   <h3 style="margin-bottom:6px;">Cloud Firestore Vault &amp; Offline Backup</h3>
-                  <p class="helper-text">All records &amp; report files are strictly isolated inside your family&rsquo;s Firestore collection in Mumbai (`asia-south1`). Seed sample data anytime on a new empty workspace.</p>
+                  <p class="helper-text">All records &amp; report files are strictly isolated inside your family&rsquo;s Firestore collection in Mumbai (<code>asia-south1</code>). Load showcase demo records for all 4 roles anytime.</p>
                   <div class="btn-row mt-3">
                     <button type="button" id="export-backup-btn" class="btn-dark-sm">Download JSON Backup</button>
-                    <button type="button" id="setup-db-settings-btn" class="btn-soft-sm">Run Demo DB Setup</button>
+                    <button type="button" id="setup-db-settings-btn" class="btn-soft-sm">Load 4-Role Demo Data</button>
                   </div>
                 </div>
               </div>
@@ -928,6 +1014,19 @@
           <button type="button" id="senior-logout-btn" class="btn-outline-lg">Sign Out</button>
         </div>
       </header>
+
+      <div id="senior-demo-role-bar" class="demo-role-bar senior-demo-bar" hidden>
+        <div class="demo-role-bar-lead">
+          <span class="pill-tag badge-within">DEMO HUB &middot; CB-DEMO</span>
+          <span class="helper-text">Currently viewing <strong>Parent Mode</strong> (senior-friendly view). Switch role:</span>
+        </div>
+        <div class="demo-role-bar-chips" role="group" aria-label="Switch demo role from Parent Mode">
+          <button type="button" class="demo-role-pill" data-switch-demo-role="ADMIN">Admin</button>
+          <button type="button" class="demo-role-pill active" data-switch-demo-role="PARENT">Parent</button>
+          <button type="button" class="demo-role-pill" data-switch-demo-role="CO_CAREGIVER">Co-Caregiver</button>
+          <button type="button" class="demo-role-pill" data-switch-demo-role="ATTENDANT">Attendant</button>
+        </div>
+      </div>
 
       <!-- Giant Check-in Button -->
       <button type="button" id="senior-checkin-btn" class="senior-checkin-banner">
