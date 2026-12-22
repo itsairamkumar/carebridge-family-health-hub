@@ -266,12 +266,41 @@ function renderPillImg(med) {
 }
 
 /* ==========================================================================
-   OPEN-METEO LIVE WEATHER (AUTO GPS / IP FALLBACK)
+   OPEN-METEO LIVE WEATHER (AUTO GPS -> REVERSE GEOCODE -> IP FALLBACK)
    ========================================================================== */
-async function fetchWeather() {
+const WEATHER_CACHE_KEY = 'cb_weather_cache_v2';
+let weatherFetching = false;
+
+function getBrowserCoords(timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) { resolve(null); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 600000 }
+    );
+  });
+}
+
+async function fetchWeather(force = false) {
+  if (weatherFetching) return;
+
+  // Instant 0ms paint from localStorage cache
+  if (!state.weather) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || 'null');
+      if (saved && saved.temp !== undefined) {
+        state.weather = saved;
+        renderWeatherUI();
+        if (!force && saved.ts && (Date.now() - saved.ts) < 1800000) return; // 30 min fresh
+      }
+    } catch { /* ignore */ }
+  }
+
+  weatherFetching = true;
   try {
-    let lat = 20.2961;
-    let lon = 85.8245;
+    let lat = null;
+    let lon = null;
     let city = String(state.settings.parentsCity || '').trim();
 
     if (city) {
@@ -284,15 +313,36 @@ async function fetchWeather() {
           city = gj.results[0].name;
         }
       }
-    } else {
+    }
+
+    // Auto GPS detection when city is blank or geocoding didn't resolve
+    if (lat === null || lon === null) {
+      const gps = await getBrowserCoords(4000);
+      if (gps) {
+        lat = gps.lat;
+        lon = gps.lon;
+        try {
+          const rev = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+          if (rev.ok) {
+            const rj = await rev.json();
+            city = rj.city || rj.locality || rj.principalSubdivision || 'Your Location';
+          }
+        } catch { city = 'Your Location'; }
+      }
+    }
+
+    // Automatic IP location fallback (zero permission popup needed)
+    if (lat === null || lon === null) {
       const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
       if (ipRes.ok) {
         const ij = await ipRes.json();
-        lat = Number(ij.latitude) || lat;
-        lon = Number(ij.longitude) || lon;
-        city = ij.city || 'Your City';
+        lat = Number(ij.latitude);
+        lon = Number(ij.longitude);
+        city = ij.city || ij.region || 'Your City';
       }
     }
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
     const wRes = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`);
     if (!wRes.ok) return;
@@ -305,9 +355,19 @@ async function fetchWeather() {
       : temp >= 36
         ? 'Warm day — stay hydrated, avoid noon sun'
         : `Pleasant weather for a walk (${temp}°C)`;
-    state.weather = { city, temp, tip };
+
+    state.weather = { city, temp, tip, ts: Date.now() };
+    try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(state.weather)); } catch { /* ignore */ }
+
+    // Auto-populate Settings city input if still blank
+    const cityInp = document.getElementById('set-parents-city');
+    if (cityInp && !cityInp.value && city && city !== 'Your Location' && city !== 'Your City') {
+      cityInp.value = city;
+    }
+
     renderWeatherUI();
   } catch { /* non-fatal */ }
+  finally { weatherFetching = false; }
 }
 
 function renderWeatherUI() {
@@ -1159,6 +1219,21 @@ function bindEvents() {
   tick();
   setInterval(tick, 30000);
 
+  // Auto-refresh overdue status & clock every 60s
+  setInterval(() => {
+    if (!state.user) return;
+    if (!state.seniorMode && state.activeView === 'schedule') renderScheduleView();
+    if (!state.seniorMode && state.activeView === 'overview') renderOverview();
+  }, 60000);
+
+  // Auto-refresh weather, clock & overdue state when returning to tab
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      fetchWeather(false);
+      renderAll();
+    }
+  });
+
   if (syncChannel) {
     syncChannel.addEventListener('message', (e) => {
       if (e.data && e.data.type === 'LOGOUT') logoutUser().catch(() => {});
@@ -1222,11 +1297,16 @@ function bindEvents() {
     finally { btn.disabled = false; }
   });
 
-  document.getElementById('logout-btn').addEventListener('click', async () => {
+  const doLogout = async () => {
     unsubscribeAll();
     if (syncChannel) syncChannel.postMessage({ type: 'LOGOUT' });
     await logoutUser();
-  });
+  };
+  document.getElementById('logout-btn').addEventListener('click', doLogout);
+  const railLogoutBtn = document.getElementById('rail-logout-btn');
+  if (railLogoutBtn) railLogoutBtn.addEventListener('click', doLogout);
+  const seniorLogoutBtn = document.getElementById('senior-logout-btn');
+  if (seniorLogoutBtn) seniorLogoutBtn.addEventListener('click', doLogout);
 
   // Senior Mode toggles
   document.getElementById('open-senior-btn').addEventListener('click', () => { state.seniorMode = true; showMode(); });

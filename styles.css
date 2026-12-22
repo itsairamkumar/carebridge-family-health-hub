@@ -221,29 +221,45 @@ button, input, select, textarea { font-family: inherit; }
 
 .shell-body { display: flex; gap: 20px; flex: 1; min-height: 0; align-items: flex-start; }
 
-/* Detached Vertical Pill Sidebar Rail (76px iconic original design) */
+/* Detached Vertical Icon Pill Sidebar Rail (clean original floating rail) */
 .sidebar-rail {
-  position: sticky; top: 18px; width: 76px; flex-shrink: 0;
-  background: var(--bg-surface); border: 1px solid var(--border-hairline);
-  border-radius: 38px; box-shadow: var(--shadow-rail);
-  padding: 12px 6px; display: flex; flex-direction: column; align-items: center;
+  position: sticky; top: 18px; width: 64px; flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.9); border: 1px solid var(--border-hairline);
+  border-radius: 999px; box-shadow: var(--shadow-rail);
+  padding: 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .rail-nav-list { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
 .rail-btn {
-  position: relative; width: 58px; min-height: 50px; padding: 6px 4px;
-  border: none; border-radius: 20px; background: transparent;
-  color: var(--ink-secondary); display: flex; flex-direction: column;
-  align-items: center; justify-content: center; gap: 3px; cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  position: relative; width: 46px; height: 46px; padding: 0;
+  border: none; border-radius: 50%; background: transparent;
+  color: var(--ink-secondary); display: grid; place-items: center;
+  cursor: pointer; transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
-.rail-btn:hover { background: rgba(255, 255, 255, 0.85); color: var(--ink-primary); }
-.rail-btn.active { background: var(--accent-charcoal); color: #FFFFFF; box-shadow: 0 6px 16px rgba(28, 28, 30, 0.18); }
-.rail-label { font-size: 9.5px; font-weight: 600; line-height: 1; }
+.rail-btn:hover { background: var(--bg-surface); color: var(--ink-primary); }
+.rail-btn.active {
+  background: var(--accent-charcoal); color: #FFFFFF;
+  box-shadow: 0 6px 18px rgba(28, 28, 30, 0.22);
+}
+.rail-tooltip {
+  position: absolute; left: 56px; top: 50%; transform: translateY(-50%) translateX(-4px);
+  padding: 5px 10px; border-radius: 8px;
+  background: var(--accent-charcoal); color: #FFFFFF;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.14s ease, transform 0.14s ease;
+  z-index: 50;
+}
+.rail-btn:hover .rail-tooltip,
+.rail-btn:focus-visible .rail-tooltip {
+  opacity: 1; transform: translateY(-50%) translateX(0);
+}
+.rail-divider { width: 28px; height: 1px; background: var(--border-hairline); margin: 4px 0; }
+.rail-logout { color: var(--status-danger); }
+.rail-logout:hover { background: var(--status-danger-soft); color: var(--status-danger); }
 .rail-badge {
-  position: absolute; top: 4px; right: 6px;
-  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px;
+  position: absolute; top: 2px; right: 2px;
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px;
   background: var(--status-warn); color: #FFFFFF; font-size: 9.5px; font-weight: 700;
-  display: grid; place-items: center;
+  border: 2px solid #FFFFFF; display: grid; place-items: center;
 }
 
 .content-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }

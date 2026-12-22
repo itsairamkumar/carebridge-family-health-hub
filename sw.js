@@ -3,7 +3,7 @@
  * Fast app-shell caching while strictly bypassing Firebase Auth & Firestore.
  */
 
-const CACHE_NAME = 'carebridge-firebase-v5';
+const CACHE_NAME = 'carebridge-firebase-v7';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
