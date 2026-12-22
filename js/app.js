@@ -2563,10 +2563,12 @@ function renderSeniorMode() {
     btn.addEventListener('click', () => openReportPreview(btn.getAttribute('data-sen-rep')));
   });
 
-  // Emergency Call buttons
+  // Emergency Call buttons (sanitize to digits and leading +)
   const s = state.data.settings || {};
-  document.getElementById('sen-call-admin').href = 'tel:' + (s.emergency_primary_phone || '');
-  document.getElementById('sen-call-doctor').href = 'tel:' + ((parent && parent.PrimaryDoctorPhone) || '');
+  const cleanAdminPhone = String(s.emergency_primary_phone || '').replace(/[^\d+]/g, '');
+  const cleanDocPhone = String((parent && parent.PrimaryDoctorPhone) || '').replace(/[^\d+]/g, '');
+  document.getElementById('sen-call-admin').href = cleanAdminPhone ? 'tel:' + cleanAdminPhone : '#';
+  document.getElementById('sen-call-doctor').href = cleanDocPhone ? 'tel:' + cleanDocPhone : '#';
 
   renderSeniorRoutine(parent);
   renderWeatherWidgets();
