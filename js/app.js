@@ -380,7 +380,11 @@ function renderWeatherUI() {
   }
   if (strip) {
     strip.hidden = false;
-    strip.textContent = `${state.weather.city}: ${state.weather.temp}°C — ${state.weather.tip}`;
+    strip.innerHTML = `<div class="sen-weather-left">
+      <div class="sen-weather-temp">${state.weather.temp}&deg;C</div>
+      <div><strong>${escapeHtml(state.weather.city)}</strong><span>${escapeHtml(state.weather.tip)}</span></div>
+    </div>
+    <span class="sen-weather-badge">Live Weather</span>`;
   }
 }
 
@@ -1004,25 +1008,46 @@ function renderSeniorMode() {
   document.getElementById('sen-call-admin').href = 'tel:' + (state.settings.emergPhone || '');
   document.getElementById('sen-call-doctor').href = 'tel:' + ((m && m.doctorPhone) || '');
 
-  // Routine widget
+  // Routine widget (modern 2x2 responsive bento grid, zero emojis)
   const rBox = document.getElementById('senior-routine-container');
   if (m && rBox) {
     const r = getTodayRoutine(m.id);
     const water = Number(r.waterGlasses || 0);
     const walk = Number(r.walkMinutes || 0);
+    const streak = computeWalkStreak(m.id);
     const meals = r.meals || {};
+    const mealsDone = ['breakfast', 'lunch', 'tea', 'dinner'].filter((k) => meals[k]).length;
+    const dropSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>';
+    const waterPct = Math.min(100, Math.round((water / 8) * 100));
+    const walkPct = Math.min(100, Math.round((walk / 30) * 100));
+
     rBox.innerHTML = `
-      <h2>Water (${water} / 8 Glasses)</h2>
-      <div class="water-grid">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button type="button" class="water-btn ${n <= water ? 'filled' : ''}" data-sen-water="${n}">${n}</button>`).join('')}</div>
-      <div class="row-actions" style="margin-bottom:12px;">
-        <strong>Walk: ${walk}m</strong>
-        ${[10, 15, 20, 30].map((min) => `<button type="button" class="btn btn-outline btn-sm" data-sen-walk="${min}">+${min}m</button>`).join('')}
+      <div class="sen-routine-header">
+        <h2>Daily Routine &amp; Wellness</h2>
+        <span class="badge ${streak > 0 ? 'badge-teal' : ''}">${streak} day${streak === 1 ? '' : 's'} walk streak</span>
       </div>
-      <div class="row-actions" style="margin-bottom:10px;">
-        ${['breakfast', 'lunch', 'tea', 'dinner'].map((k) => `<button type="button" class="btn btn-sm ${meals[k] ? 'btn-emerald' : 'btn-outline'}" data-sen-meal="${k}">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join('')}
-      </div>
-      <div class="row-actions">
-        ${['Good', 'Okay', 'Tired'].map((mood) => `<button type="button" class="btn btn-sm ${r.mood === mood ? 'btn-primary' : 'btn-outline'}" data-sen-mood="${mood}">Mood: ${mood}</button>`).join('')}
+      <div class="sen-routine-grid">
+        <div class="sen-routine-tile">
+          <div class="sen-tile-head"><strong>Water Intake</strong><span class="sen-tile-count">${water} / 8</span></div>
+          <div class="sen-progress"><span style="width:${waterPct}%"></span></div>
+          <div class="water-grid">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<button type="button" class="water-btn ${n <= water ? 'filled' : ''}" data-sen-water="${n}" aria-label="${n} glasses">${dropSvg}<span>${n}</span></button>`).join('')}</div>
+        </div>
+
+        <div class="sen-routine-tile">
+          <div class="sen-tile-head"><strong>Walk / Yoga</strong><span class="sen-tile-count">${walk} mins</span></div>
+          <div class="sen-progress"><span style="width:${walkPct}%; background:#1C1C1E;"></span></div>
+          <div class="sen-seg-row">${[10, 15, 20, 30].map((min) => `<button type="button" class="sen-chip" data-sen-walk="${min}">+${min} min</button>`).join('')}</div>
+        </div>
+
+        <div class="sen-routine-tile">
+          <div class="sen-tile-head"><strong>Meals Today</strong><span class="sen-tile-count">${mealsDone} / 4</span></div>
+          <div class="sen-seg-row sen-grid-2">${['breakfast', 'lunch', 'tea', 'dinner'].map((k) => `<button type="button" class="sen-chip ${meals[k] ? 'active-ok' : ''}" data-sen-meal="${k}">${meals[k] ? '&#10003; ' : ''}${k === 'tea' ? 'Evening Tea' : k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join('')}</div>
+        </div>
+
+        <div class="sen-routine-tile">
+          <div class="sen-tile-head"><strong>How Are You Feeling?</strong><span class="sen-tile-count">${escapeHtml(r.mood || 'Not set')}</span></div>
+          <div class="sen-seg-row sen-grid-3">${['Good', 'Okay', 'Tired'].map((mood) => `<button type="button" class="sen-chip ${r.mood === mood ? 'active-dark' : ''}" data-sen-mood="${mood}">${mood}</button>`).join('')}</div>
+        </div>
       </div>`;
   }
 
@@ -1042,12 +1067,20 @@ function renderSeniorMode() {
           <p>${SLOT_LABELS[slot]} &middot; ${escapeHtml(med.dosage)} &middot; ${escapeHtml(med.mealTiming || 'After Food')}</p>
         </div>
         ${isTaken
-          ? `<button type="button" class="btn btn-outline" data-undo-log="${escapeHtml(log.id)}" data-med="${escapeHtml(med.id)}" data-was-taken="true">Taken &#10003;</button>`
-          : `<button type="button" class="btn btn-emerald" style="min-height:52px; padding:0 22px;" data-take="${escapeHtml(med.id)}" data-member="${escapeHtml(med.memberId)}" data-slot="${slot}">Mark Taken</button>`}
+          ? `<button type="button" class="btn btn-outline" style="min-height:48px;" data-undo-log="${escapeHtml(log.id)}" data-med="${escapeHtml(med.id)}" data-was-taken="true">Taken &#10003;</button>`
+          : `<button type="button" class="btn btn-emerald" style="min-height:52px; padding:0 24px; font-size:15px;" data-take="${escapeHtml(med.id)}" data-member="${escapeHtml(med.memberId)}" data-slot="${slot}">Mark Taken</button>`}
       </div>`);
     });
   });
-  listEl.innerHTML = cards.length ? cards.join('') : `<div class="senior-card"><p>No medicines scheduled.</p></div>`;
+  listEl.innerHTML = cards.length
+    ? cards.join('')
+    : `<div class="senior-empty-card">
+        <div class="sen-empty-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg></div>
+        <div>
+          <strong>No medicines scheduled today</strong>
+          <span>When your family admin adds medicines, they will appear here with visual pill guides.</span>
+        </div>
+      </div>`;
   renderWeatherUI();
 }
 
