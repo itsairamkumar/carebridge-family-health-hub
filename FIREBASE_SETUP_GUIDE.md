@@ -13,19 +13,23 @@ GitHub Pages (Static HTML + CSS + ES Modules)
    │      └── Generates unique UID per user
    │
    └── Cloud Firestore (asia-south1, Mumbai)
-          ├── users/{uid}                -> Profile + activeFamilyId
+          ├── users/{uid}                -> User profile + activeFamilyId
+          ├── joinCodes/{CB-XXXX}        -> Secure Join Code -> familyId lookup
           └── families/{familyId}        -> Multi-family isolation
                  ├── members/{id}        -> Parents / Profiles / Doctor / Targets
-                 ├── medicines/{id}      -> Visual Pill ID, Slots, Stock & Refill
-                 ├── doseLogs/{id}       -> Taken / Missed logs (atomic batch)
-                 ├── vitals/{id}         -> BP, Sugar, SpO2, Temp + Target Flag
-                 ├── labReports/{id}     -> Title, Category, Lab, Date, URL, Notes
+                 ├── teamMembers/{uid}   -> 4-Role RBAC (ADMIN, CO_CAREGIVER, PARENT, ATTENDANT)
+                 ├── medicines/{id}      -> Visual Pill ID, 4 Slots, Stock & Refill
+                 ├── doseLogs/{id}       -> Taken / Skipped logs (atomic batch)
+                 ├── vitals/{id}         -> 7-Metric Vitals (BP, Pulse, Sugar, SpO2, Temp, Weight)
+                 ├── labReports/{id}     -> Report Metadata, Tags, Category & Notes
+                 ├── reportChunks/{id}   -> Private Encrypted/Chunked PDF & Photo Vault (Free Spark Plan!)
                  ├── appointments/{id}   -> Doctor Visits & Questions Checklist
-                 ├── dailyRoutines/{id}  -> Water, Walk, Meals, Sleep & Mood
-                 └── settings/hub        -> Pharmacy, Phone, City, Timezone, Grace
+                 ├── dailyRoutines/{id}  -> Water, Walk Streak, Meals, Sleep & Mood
+                 ├── auditLogs/{id}      -> Security & Activity Audit Trail (Latest 60)
+                 └── settings/hub        -> Pharmacy, Phone, City, Dual Timezone, Grace
 ```
 
-> **Good news:** Your already-published Security Rule (`match /{subcollection}/{docId} { allow read, write: if isFamilyMember(familyId); }`) automatically covers **all 8 subcollections** above — you do NOT need to redeploy rules!
+> **Good news:** Your already-published Security Rule (`match /{subcollection}/{docId} { allow read, write: if isFamilyMember(familyId); }`) automatically covers **all 11 subcollections** above — you do NOT need to redeploy rules!
 
 - **Har family ka data 100% isolated** hai. Ek family ka user dusri family ke documents kabhi read ya write nahi kar sakta.
 - **Zero backend server / zero Apps Script** — real-time `onSnapshot` listeners direct browser ↔ Firestore sync karte hain (~50–150ms latency!).
@@ -151,14 +155,15 @@ service cloud.firestore {
 
 ---
 
-### Step 7: Ek Aur Family Member / Caregiver Kaise Jodein (Manually Right Now)
-Agar kisi sibling/spouse ko **same family** ka access dena ho:
-1. Wo pehle apna Firebase Auth account bana lein (ya aap **Authentication → Users → Add user** se bana dein) aur unka **`UID`** copy karein.
-2. Firestore Console → `families/{yourFamilyId}` document open karein:
-   - `memberUids` array me **Add item** karke unka `UID` add kar dein.
-3. Firestore Console → `users/{theirUid}` document open karein:
-   - `activeFamilyId` ki value ko **apne `yourFamilyId`** se update kar dein.
-4. Ab jab wo login karenge, toh unhe exact **aapki family** ka live data dikhega!
+### Step 7: Family Members (`Parent`, `Co-Caregiver`, `Attendant`) Kaise Join Karein (100% Automatic!)
+Ab aapko Firebase Console me manually `UID` copy-paste karne ki koi zaroorat nahi hai:
+1. **Admin** login karke **Users (Left Sidebar)** ya **Settings → Family Invite & Join Code** me apna **`Family Join Code` (`CB-XXXX`)** copy karein (ya **WhatsApp Invite** button dabayein).
+2. Family member **Sign Up** tab par jaakar **Account Type → `Join Existing Family (I have a Join Code)`** select karein.
+3. Apna **`CB-XXXX`** code daalein aur **Role** chunein:
+   - **`Parent (Senior Parent Mode)`**: Automatic tracked Parent profile create ho jayega aur unhe modern responsive **Senior Parent Mode** dikhega.
+   - **`Co-Caregiver (Sibling/Spouse)`**: Overview, Today, Medicines, Vitals, Lab Reports, Visits & Emergency Card access milega (Users & Settings hidden).
+   - **`Attendant (Nurse/Helper)`**: Strict RBAC scoping — sirf **Today's Medicine Schedule** aur **Vitals Log** dikhega (Lab Reports, Visits, Settings & Delete buttons 100% blocked).
+4. **Admin** kabhi bhi **Users & RBAC** view me jaakar kisi bhi member ka **Role**, **Linked Parent IDs** (`ALL` ya specific parent), ya **Account Status** (`ACTIVE` / `INACTIVE`) live update kar sakte hain!
 
 ---
 

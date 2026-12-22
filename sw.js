@@ -1,9 +1,9 @@
 /**
  * CareBridge Family Health Hub — Service Worker (sw.js)
- * Fast app-shell caching while strictly bypassing Firebase Auth & Firestore.
+ * Fast app-shell caching while strictly bypassing Firebase Auth, Firestore & live weather/WHO APIs.
  */
 
-const CACHE_NAME = 'carebridge-firebase-v8';
+const CACHE_NAME = 'carebridge-firebase-v9';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -23,7 +23,11 @@ const BYPASS_HOSTS = [
   'firebaseio.com',
   'firebaseinstallations.googleapis.com',
   'googleapis.com',
-  'gstatic.com'
+  'gstatic.com',
+  'open-meteo.com',
+  'bigdatacloud.net',
+  'geojs.io',
+  'disease.sh'
 ];
 
 self.addEventListener('install', (event) => {

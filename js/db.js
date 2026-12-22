@@ -1,8 +1,11 @@
 /**
- * CareBridge Family Health Hub — Cloud Firestore Data Layer (js/db.js)
- * Complete multi-family isolated real-time data layer powering all views:
- * Members, Medicines, DoseLogs, Vitals, LabReports, Appointments,
- * DailyRoutines (Water/Walk/Meals/Sleep/Mood), and Family Settings.
+ * ============================================================================
+ * CareBridge Family Health Hub — Cloud Firestore Data & RBAC Layer (js/db.js)
+ * ============================================================================
+ * Real-time multi-family isolated listeners, RBAC permission & parent scoping,
+ * atomic stock deduction/restoration, neutral user-target vital flags,
+ * chunked private report file storage (works on Free Spark Plan without Blaze!),
+ * Audit Logs, and 1-click Demo Family Data Seeder.
  *
  * NOTE: Strictly a personal organizer & reminder tracker. Does not provide
  * medical diagnoses, treatment recommendations, or automated clinical claims.
@@ -13,7 +16,10 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
   increment,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -23,9 +29,13 @@ import {
   writeBatch
 } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { db } from './firebase.js';
+import { normalizeRole } from './auth.js';
+
+export const SLOT_ORDER = ['Morning', 'Afternoon', 'Evening', 'Night'];
+const REPORT_CHUNK_CHARS = 650000; // ~650 KB per chunk doc (< 1 MiB Firestore doc limit)
 
 /* ==========================================================================
-   SECURITY / SANITIZATION HELPERS
+   SANITIZATION & RBAC HELPERS
    ========================================================================== */
 export function escapeHtml(value) {
   return String(value === null || value === undefined ? '' : value)
@@ -39,17 +49,29 @@ export function escapeHtml(value) {
 export function safeUrl(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
-  if (/^https?:\/\//i.test(s)) return s;
-  return '';
+  return /^https?:\/\//i.test(s) ? s : '';
 }
 
-function famCol(familyId, subcollection) {
+export function assertRole(actor, allowedRoles) {
+  const role = normalizeRole(actor && actor.role);
+  if (!actor || !allowedRoles.includes(role)) {
+    throw new Error('Unauthorized or insufficient permissions for your role.');
+  }
+}
+
+export function canAccessParent(actor, parentId) {
+  if (!actor) return false;
+  const role = normalizeRole(actor.role);
+  if (role === 'ADMIN') return true;
+  const linked = String(actor.linkedParentIds || 'ALL').trim();
+  if (!linked || linked.toUpperCase() === 'ALL') return true;
+  const allowed = linked.split(',').map((s) => s.trim()).filter(Boolean);
+  return allowed.includes(String(parentId || '').trim());
+}
+
+function famCol(familyId, sub) {
   if (!familyId) throw new Error('Missing active familyId.');
-  return collection(db, 'families', familyId, subcollection);
-}
-
-function mapSnapshot(snapshot) {
-  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return collection(db, 'families', familyId, sub);
 }
 
 function cleanNum(val) {
@@ -58,391 +80,903 @@ function cleanNum(val) {
   return Number.isFinite(n) ? n : '';
 }
 
+function normalizeSlotName(s) {
+  const low = String(s || '').trim().toLowerCase();
+  if (low === 'morning') return 'Morning';
+  if (low === 'afternoon') return 'Afternoon';
+  if (low === 'evening') return 'Evening';
+  if (low === 'night') return 'Night';
+  return 'Morning';
+}
+
+export async function writeAudit(familyId, actor, action, details) {
+  if (!familyId) return;
+  try {
+    await addDoc(famCol(familyId, 'auditLogs'), {
+      Timestamp: new Date().toISOString(),
+      Username: (actor && (actor.username || actor.email)) || 'system',
+      Role: normalizeRole(actor && actor.role),
+      Action: action,
+      Details: String(details || '').slice(0, 300),
+      createdAt: serverTimestamp()
+    });
+  } catch { /* non-fatal */ }
+}
+
+/* ==========================================================================
+   RECORD NORMALIZERS (BACKWARD-COMPATIBLE WITH EXISTING FIRESTORE DOCS)
+   ========================================================================== */
+export function normalizeParent(id, d = {}) {
+  return {
+    ParentID: id,
+    FullName: d.FullName || d.name || 'Parent',
+    RelationLabel: d.RelationLabel || d.relation || 'Parent',
+    Age: d.Age !== undefined && d.Age !== '' ? d.Age : (d.age || ''),
+    Gender: d.Gender || d.gender || '',
+    BloodGroup: d.BloodGroup || d.bloodGroup || '',
+    Allergies: d.Allergies || d.allergies || '',
+    ConditionsNote: d.ConditionsNote || d.conditionsNote || '',
+    PrimaryDoctorName: d.PrimaryDoctorName || d.doctorName || '',
+    PrimaryDoctorPhone: d.PrimaryDoctorPhone || d.doctorPhone || '',
+    HospitalName: d.HospitalName || d.hospitalName || '',
+    EmergencyNote: d.EmergencyNote || d.emergencyNote || '',
+    BPTargetSysMax: d.BPTargetSysMax !== undefined ? d.BPTargetSysMax : (d.bpSysMax ?? ''),
+    BPTargetDiaMax: d.BPTargetDiaMax !== undefined ? d.BPTargetDiaMax : (d.bpDiaMax ?? ''),
+    FastingSugarMax: d.FastingSugarMax !== undefined ? d.FastingSugarMax : (d.fastingSugarMax ?? ''),
+    PostMealSugarMax: d.PostMealSugarMax !== undefined ? d.PostMealSugarMax : (d.postMealSugarMax ?? ''),
+    LastCheckInAt: d.LastCheckInAt || d.lastCheckInAt || '',
+    Status: String(d.Status || 'ACTIVE').toUpperCase(),
+    MemberRole: String(d.MemberRole || 'PARENT').toUpperCase()
+  };
+}
+
+export function normalizeMedicine(id, d = {}) {
+  const rawSlots = Array.isArray(d.slots) && d.slots.length
+    ? d.slots
+    : (d.SlotsJSON ? (() => { try { return JSON.parse(d.SlotsJSON); } catch { return [d.timing || 'Morning']; } })() : [d.timing || 'Morning']);
+  const slots = Array.from(new Set(rawSlots.map(normalizeSlotName)));
+  const stockQty = Math.max(0, Number(d.StockQty !== undefined ? d.StockQty : (d.stockCount ?? 0)));
+  const dosesPerDay = Math.max(1, Number(d.DosesPerDay || d.dosesPerDay || slots.length || 1));
+  const alertDays = Math.max(1, Number(d.RefillAlertDays !== undefined ? d.RefillAlertDays : (d.refillThreshold ?? 5)));
+  const daysRemaining = dosesPerDay > 0 ? Math.floor(stockQty / dosesPerDay) : 999;
+  let refillStatus = 'OK';
+  if (stockQty <= 0) refillStatus = 'OUT_OF_STOCK';
+  else if (daysRemaining <= alertDays) refillStatus = 'REFILL_SOON';
+
+  return {
+    MedicineID: id,
+    ParentID: d.ParentID || d.memberId || '',
+    MedicineName: d.MedicineName || d.name || 'Medicine',
+    GenericComposition: d.GenericComposition || d.genericComposition || '',
+    DosageLabel: d.DosageLabel || d.dosage || '1 tablet',
+    PurposeTag: d.PurposeTag || d.purposeTag || '',
+    MealTiming: d.MealTiming || d.mealTiming || 'After Food',
+    slots,
+    PillColorName: d.PillColorName || d.pillColorName || 'Sky Blue',
+    PillColorHex: /^#[0-9A-Fa-f]{6}$/.test(String(d.PillColorHex || d.pillColorHex || '')) ? (d.PillColorHex || d.pillColorHex) : '#60A5FA',
+    PillShape: String(d.PillShape || d.pillShape || 'round').toLowerCase(),
+    ImageURL: safeUrl(d.ImageURL || d.imageUrl || ''),
+    StockQty: stockQty,
+    StockUnit: d.StockUnit || d.stockUnit || 'Tablets',
+    DosesPerDay: dosesPerDay,
+    RefillAlertDays: alertDays,
+    PrescribedBy: d.PrescribedBy || d.prescribedBy || '',
+    Instructions: d.Instructions || d.instructions || '',
+    Status: String(d.Status || (d.active === false ? 'INACTIVE' : 'ACTIVE')).toUpperCase(),
+    daysRemaining,
+    refillStatus
+  };
+}
+
+export function normalizeDoseLog(id, d = {}) {
+  const rawStatus = String(d.Status || d.status || 'TAKEN').toUpperCase();
+  const status = rawStatus === 'MISSED' || rawStatus === 'SKIPPED' ? 'SKIPPED' : (rawStatus === 'PENDING' ? 'PENDING' : 'TAKEN');
+  return {
+    LogID: id,
+    Date: d.Date || d.date || '',
+    ParentID: d.ParentID || d.memberId || '',
+    MedicineID: d.MedicineID || d.medicineId || '',
+    MedicineName: d.MedicineName || '',
+    Slot: normalizeSlotName(d.Slot || d.slot || 'Morning'),
+    Status: status,
+    ActionTime: d.ActionTime || '',
+    MarkedBy: d.MarkedBy || d.loggedByUid || ''
+  };
+}
+
+export function normalizeVital(id, d = {}) {
+  let sys = d.SystolicBP !== undefined ? d.SystolicBP : '';
+  let dia = d.DiastolicBP !== undefined ? d.DiastolicBP : '';
+  let sugar = d.BloodSugar !== undefined ? d.BloodSugar : '';
+  let spo2 = d.SpO2 !== undefined ? d.SpO2 : '';
+  let temp = d.TempF !== undefined ? d.TempF : '';
+
+  // Support legacy single-field { type, value } vitals seamlessly
+  if (d.type === 'BP' && d.value && !sys) {
+    const parts = String(d.value).split('/');
+    sys = cleanNum(parts[0]);
+    dia = cleanNum(parts[1]);
+  } else if (d.type === 'Sugar' && d.value && !sugar) {
+    sugar = cleanNum(String(d.value).replace(/[^\d.]/g, ''));
+  } else if (d.type === 'SpO2' && d.value && !spo2) {
+    spo2 = cleanNum(String(d.value).replace(/[^\d.]/g, ''));
+  } else if (d.type === 'Temp' && d.value && !temp) {
+    temp = cleanNum(String(d.value).replace(/[^\d.]/g, ''));
+  }
+
+  let dateStr = d.Date || '';
+  let tsIso = d.Timestamp || '';
+  if (!dateStr && d.recordedAt && typeof d.recordedAt.toDate === 'function') {
+    const dt = d.recordedAt.toDate();
+    dateStr = dt.toISOString().slice(0, 10);
+    tsIso = dt.toISOString();
+  }
+  if (!dateStr) dateStr = new Date().toISOString().slice(0, 10);
+
+  return {
+    VitalID: id,
+    Date: dateStr,
+    Timestamp: tsIso || `${dateStr}T08:00:00.000Z`,
+    ParentID: d.ParentID || d.memberId || '',
+    SystolicBP: cleanNum(sys),
+    DiastolicBP: cleanNum(dia),
+    PulseBPM: cleanNum(d.PulseBPM !== undefined ? d.PulseBPM : d.pulse),
+    BloodSugar: cleanNum(sugar),
+    SugarType: d.SugarType || d.sugarType || (sugar ? 'Fasting' : ''),
+    SpO2: cleanNum(spo2),
+    TempF: cleanNum(temp),
+    WeightKg: cleanNum(d.WeightKg !== undefined ? d.WeightKg : d.weight),
+    CustomFlag: d.CustomFlag || d.customFlag || 'NO_TARGET',
+    Notes: d.Notes || d.notes || '',
+    LoggedBy: d.LoggedBy || ''
+  };
+}
+
+export function normalizeReport(id, d = {}) {
+  const tags = Array.isArray(d.tags)
+    ? d.tags
+    : (typeof d.Tags === 'string' && d.Tags ? d.Tags.split(',').map((t) => t.trim()).filter(Boolean) : []);
+  return {
+    ReportID: id,
+    Date: d.Date || d.reportDate || '',
+    ParentID: d.ParentID || d.memberId || '',
+    Title: d.Title || d.title || 'Report',
+    Category: d.Category || d.category || 'Blood Test',
+    LabOrDoctorName: d.LabOrDoctorName || d.labName || '',
+    SummaryNotes: d.SummaryNotes || d.notes || '',
+    DriveFileID: d.DriveFileID || (d.ChunkCount > 0 ? 'FIRESTORE_VAULT' : (d.fileUrl || d.ExternalURL ? 'EXTERNAL_URL' : 'DEMO_SAMPLE')),
+    ExternalURL: safeUrl(d.ExternalURL || d.fileUrl || ''),
+    MimeType: d.MimeType || 'application/pdf',
+    FileName: d.FileName || `${(d.Title || 'report').replace(/[^a-z0-9_-]/gi, '_')}.pdf`,
+    FileSizeKB: Number(d.FileSizeKB || 0),
+    ChunkCount: Number(d.ChunkCount || 0),
+    tags,
+    UploadedBy: d.UploadedBy || ''
+  };
+}
+
+export function normalizeAppointment(id, d = {}) {
+  return {
+    ApptID: id,
+    ParentID: d.ParentID || d.memberId || '',
+    Date: d.Date || d.date || '',
+    Time: d.Time || d.time || '10:30',
+    DoctorName: d.DoctorName || d.doctorName || '',
+    Specialty: d.Specialty || d.specialty || '',
+    ClinicHospital: d.ClinicHospital || d.clinic || '',
+    Purpose: d.Purpose || d.purpose || '',
+    QuestionsChecklist: d.QuestionsChecklist || d.questions || '',
+    PostVisitNotes: d.PostVisitNotes || d.notes || '',
+    Status: String(d.Status || d.status || 'UPCOMING').toUpperCase()
+  };
+}
+
+export function normalizeRoutine(id, d = {}) {
+  return {
+    RoutineID: id,
+    Date: d.Date || d.date || '',
+    ParentID: d.ParentID || d.memberId || '',
+    WaterGlasses: Number(d.WaterGlasses !== undefined ? d.WaterGlasses : (d.waterGlasses || 0)),
+    WalkMinutes: Number(d.WalkMinutes !== undefined ? d.WalkMinutes : (d.walkMinutes || 0)),
+    meals: d.meals || { breakfast: false, lunch: false, tea: false, dinner: false },
+    SleepQuality: d.SleepQuality || d.sleepQuality || '',
+    Mood: d.Mood || d.mood || ''
+  };
+}
+
+export function evaluateCustomFlag(parent, sys, dia, sugar, sugarType) {
+  if (!parent) return 'NO_TARGET';
+  let hasAnyTarget = false;
+  let exceeded = false;
+
+  const s = Number(sys);
+  const d = Number(dia);
+  const tSys = Number(parent.BPTargetSysMax);
+  const tDia = Number(parent.BPTargetDiaMax);
+  if (s > 0 && tSys > 0) { hasAnyTarget = true; if (s > tSys) exceeded = true; }
+  if (d > 0 && tDia > 0) { hasAnyTarget = true; if (d > tDia) exceeded = true; }
+
+  const sg = Number(sugar);
+  if (sg > 0) {
+    const isPost = String(sugarType || '').toLowerCase().includes('post');
+    const tSug = isPost ? Number(parent.PostMealSugarMax || parent.FastingSugarMax) : Number(parent.FastingSugarMax || parent.PostMealSugarMax);
+    if (tSug > 0) { hasAnyTarget = true; if (sg > tSug) exceeded = true; }
+  }
+
+  if (!hasAnyTarget) return 'NO_TARGET';
+  return exceeded ? 'ABOVE_TARGET' : 'WITHIN_TARGET';
+}
+
 /* ==========================================================================
    REAL-TIME onSnapshot LISTENERS
-   Each returns an unsubscribe function to clean up on logout.
    ========================================================================== */
-export function subscribeMembers(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'members'), orderBy('createdAt', 'asc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeParents(familyId, actor, onData, onError) {
+  return onSnapshot(famCol(familyId, 'members'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeParent(d.id, d.data()))
+      .filter((p) => p.Status !== 'INACTIVE' && p.MemberRole === 'PARENT' && canAccessParent(actor, p.ParentID));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeMedicines(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'medicines'), orderBy('createdAt', 'desc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeMedicines(familyId, actor, onData, onError) {
+  return onSnapshot(famCol(familyId, 'medicines'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeMedicine(d.id, d.data()))
+      .filter((m) => m.Status === 'ACTIVE' && canAccessParent(actor, m.ParentID));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeDoseLogs(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'doseLogs'), orderBy('loggedAt', 'desc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeDoseLogs(familyId, actor, onData, onError) {
+  return onSnapshot(famCol(familyId, 'doseLogs'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeDoseLog(d.id, d.data()))
+      .filter((l) => canAccessParent(actor, l.ParentID));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeVitals(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'vitals'), orderBy('recordedAt', 'desc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeVitals(familyId, actor, onData, onError) {
+  return onSnapshot(famCol(familyId, 'vitals'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeVital(d.id, d.data()))
+      .filter((v) => canAccessParent(actor, v.ParentID))
+      .sort((a, b) => String(b.Date + b.Timestamp).localeCompare(String(a.Date + a.Timestamp)));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeLabReports(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'labReports'), orderBy('createdAt', 'desc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeReports(familyId, actor, onData, onError) {
+  // Strictly block ATTENDANT from receiving private Lab Reports metadata
+  if (normalizeRole(actor && actor.role) === 'ATTENDANT') {
+    onData([]);
+    return () => {};
+  }
+  return onSnapshot(famCol(familyId, 'labReports'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeReport(d.id, d.data()))
+      .filter((r) => canAccessParent(actor, r.ParentID))
+      .sort((a, b) => String(b.Date).localeCompare(String(a.Date)));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeAppointments(familyId, onData, onError) {
-  const q = query(famCol(familyId, 'appointments'), orderBy('date', 'asc'));
-  return onSnapshot(q, (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeAppointments(familyId, actor, onData, onError) {
+  if (normalizeRole(actor && actor.role) === 'ATTENDANT') {
+    onData([]);
+    return () => {};
+  }
+  return onSnapshot(famCol(familyId, 'appointments'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeAppointment(d.id, d.data()))
+      .filter((a) => canAccessParent(actor, a.ParentID))
+      .sort((a, b) => String(a.Date).localeCompare(String(b.Date)));
+    onData(rows);
+  }, onError);
 }
 
-export function subscribeDailyRoutines(familyId, onData, onError) {
-  return onSnapshot(famCol(familyId, 'dailyRoutines'), (snap) => onData(mapSnapshot(snap)), onError);
+export function subscribeDailyRoutines(familyId, actor, onData, onError) {
+  return onSnapshot(famCol(familyId, 'dailyRoutines'), (snap) => {
+    const rows = snap.docs
+      .map((d) => normalizeRoutine(d.id, d.data()))
+      .filter((r) => canAccessParent(actor, r.ParentID));
+    onData(rows);
+  }, onError);
 }
 
 export function subscribeSettings(familyId, onData, onError) {
-  const ref = doc(db, 'families', familyId, 'settings', 'hub');
-  return onSnapshot(ref, (snap) => onData(snap.exists() ? snap.data() : {}), onError);
+  return onSnapshot(doc(db, 'families', familyId, 'settings', 'hub'), (snap) => {
+    const raw = snap.exists() ? snap.data() : {};
+    onData({
+      family_name: raw.family_name || raw.familyName || 'CareBridge Family Health Hub',
+      emergency_primary_name: raw.emergency_primary_name || raw.emergName || 'Primary Caregiver',
+      emergency_primary_phone: raw.emergency_primary_phone || raw.emergPhone || '',
+      local_pharmacy_name: raw.local_pharmacy_name || raw.pharmacyName || 'Local Pharmacy',
+      local_pharmacy_whatsapp: raw.local_pharmacy_whatsapp || raw.pharmacyWa || '',
+      default_refill_alert_days: Number(raw.default_refill_alert_days || 5),
+      missed_dose_grace_mins: Number(raw.missed_dose_grace_mins || raw.graceMins || 90),
+      timezone: raw.timezone || 'Asia/Kolkata',
+      caregiver_timezone: raw.caregiver_timezone || raw.caregiverTz || 'Asia/Kolkata',
+      parents_city: raw.parents_city || raw.parentsCity || '',
+      morning_pulse_hour: Number(raw.morning_pulse_hour || raw.pulseHour || 10)
+    });
+  }, onError);
+}
+
+export function subscribeTeamMembers(familyId, actor, onData, onError) {
+  const role = normalizeRole(actor && actor.role);
+  if (role !== 'ADMIN' && role !== 'CO_CAREGIVER') {
+    onData([]);
+    return () => {};
+  }
+  return onSnapshot(famCol(familyId, 'teamMembers'), (snap) => {
+    const rows = snap.docs.map((d) => {
+      const u = d.data();
+      return {
+        UserID: d.id,
+        Username: u.Username || 'member',
+        FullName: u.FullName || u.Username || 'Member',
+        Email: u.Email || '',
+        Role: normalizeRole(u.Role),
+        LinkedParentIDs: u.LinkedParentIDs || 'ALL',
+        Status: String(u.Status || 'ACTIVE').toUpperCase(),
+        LastLogin: u.LastLogin || ''
+      };
+    });
+    onData(rows);
+  }, onError);
+}
+
+export function subscribeAuditLogs(familyId, actor, onData, onError) {
+  if (normalizeRole(actor && actor.role) !== 'ADMIN') {
+    onData([]);
+    return () => {};
+  }
+  const q = query(famCol(familyId, 'auditLogs'), orderBy('Timestamp', 'desc'), limit(60));
+  return onSnapshot(q, (snap) => {
+    onData(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+  }, onError);
 }
 
 /* ==========================================================================
-   MEMBERS CRUD & CHECK-IN
+   CRUD OPERATIONS WITH STRICT RBAC & AUDIT LOGGING
    ========================================================================== */
-export async function saveMember(familyId, data, memberId = '') {
-  const cleanName = String(data.name || '').trim();
-  const cleanRelation = String(data.relation || '').trim();
-  if (!cleanName || !cleanRelation) {
-    throw new Error('Member name and relation are required.');
-  }
+
+export async function saveParentProfile(familyId, actor, parentObj) {
+  assertRole(actor, ['ADMIN']);
+  const fullName = String(parentObj.FullName || '').trim();
+  const relation = String(parentObj.RelationLabel || '').trim();
+  if (!fullName || !relation) throw new Error('Full Name and Relation Label are required.');
+
   const payload = {
-    name: cleanName,
-    relation: cleanRelation,
-    age: Number(data.age) > 0 ? Math.floor(Number(data.age)) : 0,
-    gender: String(data.gender || '').trim(),
-    bloodGroup: String(data.bloodGroup || '').trim().toUpperCase(),
-    allergies: String(data.allergies || '').trim(),
-    conditionsNote: String(data.conditionsNote || '').trim(),
-    doctorName: String(data.doctorName || '').trim(),
-    doctorPhone: String(data.doctorPhone || '').trim(),
-    hospitalName: String(data.hospitalName || '').trim(),
-    emergencyNote: String(data.emergencyNote || '').trim(),
-    bpSysMax: cleanNum(data.bpSysMax),
-    bpDiaMax: cleanNum(data.bpDiaMax),
-    fastingSugarMax: cleanNum(data.fastingSugarMax),
-    postMealSugarMax: cleanNum(data.postMealSugarMax),
+    FullName: fullName,
+    RelationLabel: relation,
+    Age: cleanNum(parentObj.Age),
+    Gender: String(parentObj.Gender || 'Male').trim(),
+    BloodGroup: String(parentObj.BloodGroup || '').trim().toUpperCase(),
+    Allergies: String(parentObj.Allergies || '').trim(),
+    ConditionsNote: String(parentObj.ConditionsNote || '').trim(),
+    PrimaryDoctorName: String(parentObj.PrimaryDoctorName || '').trim(),
+    PrimaryDoctorPhone: String(parentObj.PrimaryDoctorPhone || '').trim(),
+    HospitalName: String(parentObj.HospitalName || '').trim(),
+    EmergencyNote: String(parentObj.EmergencyNote || '').trim(),
+    BPTargetSysMax: cleanNum(parentObj.BPTargetSysMax),
+    BPTargetDiaMax: cleanNum(parentObj.BPTargetDiaMax),
+    FastingSugarMax: cleanNum(parentObj.FastingSugarMax),
+    PostMealSugarMax: cleanNum(parentObj.PostMealSugarMax),
+    Status: String(parentObj.Status || 'ACTIVE').toUpperCase(),
+    MemberRole: 'PARENT',
     updatedAt: serverTimestamp()
   };
 
-  if (memberId) {
-    await updateDoc(doc(db, 'families', familyId, 'members', memberId), payload);
-    return memberId;
+  if (parentObj.ParentID) {
+    await updateDoc(doc(db, 'families', familyId, 'members', parentObj.ParentID), payload);
+    await writeAudit(familyId, actor, 'PARENT_UPDATED', `Updated profile ${fullName} (${relation})`);
+    return parentObj.ParentID;
   }
   const ref = await addDoc(famCol(familyId, 'members'), {
     ...payload,
-    lastCheckInAt: '',
+    LastCheckInAt: '',
     createdAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'PARENT_CREATED', `Added parent profile ${fullName} (${relation})`);
   return ref.id;
 }
 
-export async function addMember(familyId, data) {
-  return saveMember(familyId, data, '');
-}
-
-export async function checkInMember(familyId, memberId) {
-  if (!memberId) throw new Error('Select a member to check in.');
-  await updateDoc(doc(db, 'families', familyId, 'members', memberId), {
-    lastCheckInAt: new Date().toISOString(),
+export async function recordParentCheckIn(familyId, actor, parentId) {
+  assertRole(actor, ['ADMIN', 'PARENT', 'CO_CAREGIVER']);
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
+  const nowIso = new Date().toISOString();
+  await updateDoc(doc(db, 'families', familyId, 'members', parentId), {
+    LastCheckInAt: nowIso,
     updatedAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'PARENT_CHECKIN', `Confirmed "I'm Okay Today" for ${parentId}`);
+  return nowIso;
 }
 
-export async function deleteMember(familyId, memberId) {
-  await deleteDoc(doc(db, 'families', familyId, 'members', memberId));
-}
+export async function saveMedicineRecord(familyId, actor, med) {
+  assertRole(actor, ['ADMIN']);
+  const name = String(med.MedicineName || '').trim();
+  const dosage = String(med.DosageLabel || '').trim();
+  const parentId = String(med.ParentID || '').trim();
+  const slots = Array.isArray(med.slots) && med.slots.length
+    ? Array.from(new Set(med.slots.map(normalizeSlotName)))
+    : ['Morning'];
 
-/* ==========================================================================
-   MEDICINES CRUD & STOCK UPDATES
-   ========================================================================== */
-export async function saveMedicine(familyId, data, medicineId = '') {
-  const cleanName = String(data.name || '').trim();
-  const cleanDosage = String(data.dosage || '').trim();
-  const validSlots = ['morning', 'afternoon', 'night'];
-  const incomingSlots = Array.isArray(data.slots) && data.slots.length > 0
-    ? data.slots.map((s) => String(s).toLowerCase()).filter((s) => validSlots.includes(s))
-    : [validSlots.includes(String(data.timing || '').toLowerCase()) ? String(data.timing).toLowerCase() : 'morning'];
-
-  if (!data.memberId) throw new Error('Please select a family member.');
-  if (!cleanName) throw new Error('Medicine name is required.');
-  if (!cleanDosage) throw new Error('Dosage label is required.');
-  if (incomingSlots.length === 0) throw new Error('Select at least one daily time slot.');
-
-  const imageUrlRaw = String(data.imageUrl || '').trim();
-  const imageUrlSafe = imageUrlRaw ? safeUrl(imageUrlRaw) : '';
+  if (!parentId || !name || !dosage) {
+    throw new Error('Parent, Medicine Name, and Dosage Label are required.');
+  }
 
   const payload = {
-    memberId: data.memberId,
-    name: cleanName,
-    genericComposition: String(data.genericComposition || '').trim(),
-    dosage: cleanDosage,
-    purposeTag: String(data.purposeTag || '').trim(),
-    mealTiming: String(data.mealTiming || 'After Food').trim(),
-    timing: incomingSlots[0],
-    slots: incomingSlots,
-    pillShape: String(data.pillShape || 'round').toLowerCase(),
-    pillColorHex: /^#[0-9A-Fa-f]{6}$/.test(String(data.pillColorHex || '')) ? data.pillColorHex : '#60A5FA',
-    pillColorName: String(data.pillColorName || 'Sky Blue').trim(),
-    imageUrl: imageUrlSafe,
-    stockCount: Math.max(0, Math.floor(Number(data.stockCount) || 0)),
-    stockUnit: String(data.stockUnit || 'Tablets').trim(),
-    dosesPerDay: incomingSlots.length,
-    refillThreshold: Math.max(1, Math.floor(Number(data.refillThreshold) || 5)),
-    prescribedBy: String(data.prescribedBy || '').trim(),
-    instructions: String(data.instructions || '').trim(),
-    active: data.active !== false,
+    ParentID: parentId,
+    MedicineName: name,
+    GenericComposition: String(med.GenericComposition || '').trim(),
+    DosageLabel: dosage,
+    PurposeTag: String(med.PurposeTag || '').trim(),
+    MealTiming: String(med.MealTiming || 'After Food').trim(),
+    slots,
+    DosesPerDay: slots.length,
+    PillShape: String(med.PillShape || 'round').toLowerCase(),
+    PillColorHex: /^#[0-9A-Fa-f]{6}$/.test(String(med.PillColorHex || '')) ? med.PillColorHex : '#60A5FA',
+    PillColorName: String(med.PillColorName || 'Sky Blue').trim(),
+    ImageURL: safeUrl(med.ImageURL || ''),
+    StockQty: Math.max(0, Math.floor(Number(med.StockQty || 0))),
+    StockUnit: String(med.StockUnit || 'Tablets').trim(),
+    RefillAlertDays: Math.max(1, Math.floor(Number(med.RefillAlertDays || 5))),
+    PrescribedBy: String(med.PrescribedBy || '').trim(),
+    Instructions: String(med.Instructions || '').trim(),
+    Status: 'ACTIVE',
     updatedAt: serverTimestamp()
   };
 
-  if (medicineId) {
-    await updateDoc(doc(db, 'families', familyId, 'medicines', medicineId), payload);
-    return medicineId;
+  if (med.MedicineID) {
+    await updateDoc(doc(db, 'families', familyId, 'medicines', med.MedicineID), payload);
+    await writeAudit(familyId, actor, 'MEDICINE_UPDATED', `Updated ${name}`);
+    return med.MedicineID;
   }
   const ref = await addDoc(famCol(familyId, 'medicines'), {
     ...payload,
     createdAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'MEDICINE_CREATED', `Added ${name} (${slots.join(', ')})`);
   return ref.id;
 }
 
-export async function addMedicine(familyId, data) {
-  return saveMedicine(familyId, data, '');
-}
-
-export async function updateMedicineStock(familyId, medicineId, newStockCount) {
-  const safeCount = Math.max(0, Math.floor(Number(newStockCount) || 0));
+export async function archiveMedicineRecord(familyId, actor, medicineId) {
+  assertRole(actor, ['ADMIN']);
   await updateDoc(doc(db, 'families', familyId, 'medicines', medicineId), {
-    stockCount: safeCount,
+    Status: 'INACTIVE',
     updatedAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'MEDICINE_ARCHIVED', `Archived medicine ${medicineId}`);
 }
 
-export async function addMedicineStock(familyId, medicineId, deltaQty) {
-  const delta = Math.floor(Number(deltaQty) || 0);
-  if (delta <= 0) throw new Error('Enter a quantity greater than 0.');
+export async function restockMedicineRecord(familyId, actor, medicineId, addQty) {
+  assertRole(actor, ['ADMIN', 'CO_CAREGIVER']);
+  const qty = Math.floor(Number(addQty || 0));
+  if (qty <= 0) throw new Error('Enter a positive restock quantity.');
   await updateDoc(doc(db, 'families', familyId, 'medicines', medicineId), {
-    stockCount: increment(delta),
+    StockQty: increment(qty),
     updatedAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'MEDICINE_RESTOCKED', `Added +${qty} stock to ${medicineId}`);
 }
 
-export async function deleteMedicine(familyId, medicineId) {
-  await deleteDoc(doc(db, 'families', familyId, 'medicines', medicineId));
-}
+export async function markDoseStatus(familyId, actor, { date, parentId, medicineId, medicineName, slot, newStatus, currentStatus, currentStock }) {
+  assertRole(actor, ['ADMIN', 'PARENT', 'CO_CAREGIVER', 'ATTENDANT']);
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
 
-/* ==========================================================================
-   DOSE LOGGING (ATOMIC LOG + STOCK DECREMENT / RESTORE)
-   ========================================================================== */
-export async function markDoseTaken(familyId, { medicineId, memberId, date, slot = 'morning', status = 'taken', loggedByUid }) {
-  if (!medicineId || !memberId) {
-    throw new Error('Medicine and member are required to log a dose.');
-  }
-  const cleanStatus = status === 'missed' ? 'missed' : 'taken';
-  const cleanSlot = ['morning', 'afternoon', 'night'].includes(String(slot).toLowerCase())
-    ? String(slot).toLowerCase()
-    : 'morning';
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))
-    ? String(date)
-    : new Date().toISOString().slice(0, 10);
-
-  const batch = writeBatch(db);
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date : new Date().toISOString().slice(0, 10);
+  const cleanSlot = normalizeSlotName(slot);
+  const next = String(newStatus || 'TAKEN').toUpperCase();
+  const prev = String(currentStatus || 'PENDING').toUpperCase();
   const logId = `${cleanDate}_${medicineId}_${cleanSlot}`;
-  const logRef = doc(db, 'families', familyId, 'doseLogs', logId);
-  batch.set(logRef, {
-    medicineId,
-    memberId,
-    date: cleanDate,
-    slot: cleanSlot,
-    status: cleanStatus,
-    loggedByUid: loggedByUid || '',
-    loggedAt: serverTimestamp()
-  });
 
-  if (cleanStatus === 'taken') {
-    const medRef = doc(db, 'families', familyId, 'medicines', medicineId);
-    batch.update(medRef, { stockCount: increment(-1), updatedAt: serverTimestamp() });
-  }
-
-  await batch.commit();
-  return logId;
-}
-
-export async function undoDoseLog(familyId, { logId, medicineId, wasTaken }) {
-  if (!logId) return;
   const batch = writeBatch(db);
-  batch.delete(doc(db, 'families', familyId, 'doseLogs', logId));
-  if (wasTaken && medicineId) {
-    batch.update(doc(db, 'families', familyId, 'medicines', medicineId), {
-      stockCount: increment(1),
-      updatedAt: serverTimestamp()
+  const logRef = doc(db, 'families', familyId, 'doseLogs', logId);
+  const medRef = doc(db, 'families', familyId, 'medicines', medicineId);
+
+  if (next === 'PENDING') {
+    batch.delete(logRef);
+  } else {
+    batch.set(logRef, {
+      Date: cleanDate,
+      ParentID: parentId,
+      MedicineID: medicineId,
+      MedicineName: medicineName || '',
+      Slot: cleanSlot,
+      Status: next,
+      ActionTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      MarkedBy: actor.username || actor.email || 'user',
+      loggedAt: serverTimestamp()
     });
   }
+
+  // Accurate stock auto-deduction / restoration (floored at 0)
+  if (prev !== 'TAKEN' && next === 'TAKEN') {
+    if (Number(currentStock || 0) > 0) {
+      batch.update(medRef, { StockQty: increment(-1), updatedAt: serverTimestamp() });
+    }
+  } else if (prev === 'TAKEN' && next !== 'TAKEN') {
+    batch.update(medRef, { StockQty: increment(1), updatedAt: serverTimestamp() });
+  }
+
   await batch.commit();
+  await writeAudit(familyId, actor, 'DOSE_LOG', `${medicineName || medicineId} [${cleanSlot}] -> ${next}`);
 }
 
-/* ==========================================================================
-   VITALS CRUD (WITH NEUTRAL TARGET COMPARISON)
-   ========================================================================== */
-export function evaluateNeutralTargetFlag(member, type, valueStr) {
-  if (!member) return 'NO_TARGET';
-  if (type === 'BP') {
-    const parts = String(valueStr || '').split('/');
-    const sys = Number(parts[0]);
-    const dia = Number(parts[1]);
-    const sysMax = Number(member.bpSysMax);
-    const diaMax = Number(member.bpDiaMax);
-    if ((!sysMax && !diaMax) || (!sys && !dia)) return 'NO_TARGET';
-    if ((sysMax && sys > sysMax) || (diaMax && dia > diaMax)) return 'ABOVE_TARGET';
-    return 'WITHIN_TARGET';
-  }
-  if (type === 'Sugar') {
-    const val = Number(String(valueStr || '').replace(/[^\d.]/g, ''));
-    const maxF = Number(member.fastingSugarMax);
-    const maxP = Number(member.postMealSugarMax);
-    const target = maxP || maxF;
-    if (!target || !val) return 'NO_TARGET';
-    return val > target ? 'ABOVE_TARGET' : 'WITHIN_TARGET';
-  }
-  return 'NO_TARGET';
-}
+export async function saveVitalRecord(familyId, actor, vitalObj, parentObj) {
+  assertRole(actor, ['ADMIN', 'PARENT', 'CO_CAREGIVER', 'ATTENDANT']);
+  const parentId = String(vitalObj.ParentID || '').trim();
+  if (!parentId) throw new Error('Please select a parent profile.');
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
 
-export async function addVital(familyId, data, memberObj = null) {
-  const cleanType = String(data.type || '').trim();
-  const cleanValue = String(data.value || '').trim();
-  if (!data.memberId) throw new Error('Please select a family member.');
-  if (!['BP', 'Sugar', 'SpO2', 'Temp'].includes(cleanType)) {
-    throw new Error('Invalid vital type selected.');
-  }
-  if (!cleanValue) throw new Error('Please enter a reading value.');
+  const sys = cleanNum(vitalObj.SystolicBP);
+  const dia = cleanNum(vitalObj.DiastolicBP);
+  const pulse = cleanNum(vitalObj.PulseBPM);
+  const sugar = cleanNum(vitalObj.BloodSugar);
+  const spo2 = cleanNum(vitalObj.SpO2);
+  const temp = cleanNum(vitalObj.TempF);
+  const weight = cleanNum(vitalObj.WeightKg);
 
-  const defaultUnits = { BP: 'mmHg', Sugar: 'mg/dL', SpO2: '%', Temp: '°F' };
-  const targetFlag = evaluateNeutralTargetFlag(memberObj, cleanType, cleanValue);
+  if (sys === '' && dia === '' && pulse === '' && sugar === '' && spo2 === '' && temp === '' && weight === '') {
+    throw new Error('Please enter at least one vital reading (e.g. BP or Blood Sugar).');
+  }
+
+  const dateStr = /^\d{4}-\d{2}-\d{2}$/.test(String(vitalObj.Date || ''))
+    ? vitalObj.Date
+    : new Date().toISOString().slice(0, 10);
+  const sugarType = sugar !== '' ? String(vitalObj.SugarType || 'Fasting') : '';
+  const flag = evaluateCustomFlag(parentObj, sys, dia, sugar, sugarType);
 
   const ref = await addDoc(famCol(familyId, 'vitals'), {
-    memberId: data.memberId,
-    type: cleanType,
-    value: cleanValue,
-    unit: String(data.unit || '').trim() || defaultUnits[cleanType] || '',
-    sugarType: cleanType === 'Sugar' ? String(data.sugarType || 'Fasting') : '',
-    pulse: cleanNum(data.pulse),
-    weight: cleanNum(data.weight),
-    notes: String(data.notes || '').trim(),
-    customFlag: targetFlag,
+    Date: dateStr,
+    Timestamp: new Date().toISOString(),
+    ParentID: parentId,
+    SystolicBP: sys,
+    DiastolicBP: dia,
+    PulseBPM: pulse,
+    BloodSugar: sugar,
+    SugarType: sugarType,
+    SpO2: spo2,
+    TempF: temp,
+    WeightKg: weight,
+    CustomFlag: flag,
+    Notes: String(vitalObj.Notes || '').trim(),
+    LoggedBy: actor.username || actor.email || 'user',
     recordedAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'VITAL_LOGGED', `Logged vitals for ${parentId} (${flag})`);
   return ref.id;
 }
 
-export async function deleteVital(familyId, vitalId) {
+export async function deleteVitalRecord(familyId, actor, vitalId) {
+  assertRole(actor, ['ADMIN']);
   await deleteDoc(doc(db, 'families', familyId, 'vitals', vitalId));
+  await writeAudit(familyId, actor, 'VITAL_DELETED', `Deleted vital ${vitalId}`);
 }
 
 /* ==========================================================================
-   LAB REPORTS CRUD
+   PRIVATE CHUNKED LAB REPORTS VAULT (SPARK FREE TIER — NO BLAZE REQUIRED!)
    ========================================================================== */
-export async function addLabReport(familyId, data) {
-  const cleanTitle = String(data.title || '').trim();
-  if (!data.memberId) throw new Error('Please select a family member.');
-  if (!cleanTitle) throw new Error('Report title is required.');
+export async function uploadPrivateReport(familyId, actor, { report, base64Data, mimeType, fileName, sizeKB }) {
+  assertRole(actor, ['ADMIN', 'CO_CAREGIVER']);
+  const parentId = String(report.ParentID || '').trim();
+  const title = String(report.Title || '').trim();
+  if (!parentId || !title) throw new Error('Parent and Report Title are required.');
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
 
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.reportDate || ''))
-    ? String(data.reportDate)
-    : new Date().toISOString().slice(0, 10);
-
-  const rawUrl = String(data.fileUrl || '').trim();
-  const validatedUrl = rawUrl ? safeUrl(rawUrl) : '';
-  if (rawUrl && !validatedUrl) {
-    throw new Error('Report link must start with https:// or http://');
+  const extUrl = safeUrl(report.ExternalURL || '');
+  const cleanB64 = String(base64Data || '');
+  if (!cleanB64 && !extUrl) {
+    throw new Error('Please choose a PDF/image file or provide an https:// document link.');
+  }
+  if (cleanB64 && sizeKB > 4200) {
+    throw new Error('File exceeds 4.2 MB after compression. Please upload a smaller scan.');
   }
 
-  const ref = await addDoc(famCol(familyId, 'labReports'), {
-    memberId: data.memberId,
-    title: cleanTitle,
-    category: String(data.category || 'Blood Test').trim(),
-    labName: String(data.labName || '').trim(),
-    reportDate: cleanDate,
-    fileUrl: validatedUrl,
-    notes: String(data.notes || '').trim(),
+  const chunks = [];
+  if (cleanB64) {
+    for (let i = 0; i < cleanB64.length; i += REPORT_CHUNK_CHARS) {
+      chunks.push(cleanB64.slice(i, i + REPORT_CHUNK_CHARS));
+    }
+  }
+
+  const tags = String(report.Tags || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const repRef = await addDoc(famCol(familyId, 'labReports'), {
+    Date: report.Date || new Date().toISOString().slice(0, 10),
+    ParentID: parentId,
+    Title: title,
+    Category: report.Category || 'Blood Test',
+    LabOrDoctorName: String(report.LabOrDoctorName || '').trim(),
+    SummaryNotes: String(report.SummaryNotes || '').trim(),
+    ExternalURL: extUrl,
+    DriveFileID: chunks.length > 0 ? 'FIRESTORE_VAULT' : 'EXTERNAL_URL',
+    MimeType: mimeType || 'application/pdf',
+    FileName: fileName || 'report.pdf',
+    FileSizeKB: Number(sizeKB || 0),
+    ChunkCount: chunks.length,
+    tags,
+    UploadedBy: actor.username || actor.email || 'user',
     createdAt: serverTimestamp()
   });
-  return ref.id;
+
+  // Store file chunks inside families/{familyId}/reportChunks/{repId}_{idx}
+  for (let idx = 0; idx < chunks.length; idx++) {
+    await setDoc(doc(db, 'families', familyId, 'reportChunks', `${repRef.id}_${idx}`), {
+      reportId: repRef.id,
+      index: idx,
+      data: chunks[idx]
+    });
+  }
+
+  await writeAudit(familyId, actor, 'REPORT_UPLOADED', `Uploaded "${title}" (${sizeKB || 0} KB)`);
+  return repRef.id;
 }
 
-export async function deleteLabReport(familyId, reportId) {
-  await deleteDoc(doc(db, 'families', familyId, 'labReports', reportId));
+export async function fetchPrivateReportFile(familyId, actor, reportObj) {
+  // Strictly block ATTENDANT from accessing private Lab Report files
+  assertRole(actor, ['ADMIN', 'CO_CAREGIVER', 'PARENT']);
+  if (!reportObj || !canAccessParent(actor, reportObj.ParentID)) {
+    throw new Error('Unauthorized access to this report.');
+  }
+  if (reportObj.DriveFileID === 'DEMO_SAMPLE') {
+    return { isDemoSample: true, report: reportObj };
+  }
+  if (reportObj.ExternalURL && !reportObj.ChunkCount) {
+    return { isExternalUrl: true, externalUrl: reportObj.ExternalURL, report: reportObj };
+  }
+  const parts = [];
+  for (let idx = 0; idx < Number(reportObj.ChunkCount || 0); idx++) {
+    const snap = await getDoc(doc(db, 'families', familyId, 'reportChunks', `${reportObj.ReportID}_${idx}`));
+    if (!snap.exists()) throw new Error('Report file chunk missing from vault.');
+    parts.push(snap.data().data || '');
+  }
+  return {
+    isDemoSample: false,
+    mimeType: reportObj.MimeType || 'application/pdf',
+    fileName: reportObj.FileName || 'carebridge-report',
+    base64Data: parts.join(''),
+    report: reportObj
+  };
+}
+
+export async function deletePrivateReport(familyId, actor, reportObj) {
+  assertRole(actor, ['ADMIN']);
+  const count = Number((reportObj && reportObj.ChunkCount) || 0);
+  for (let idx = 0; idx < count; idx++) {
+    try {
+      await deleteDoc(doc(db, 'families', familyId, 'reportChunks', `${reportObj.ReportID}_${idx}`));
+    } catch { /* ignore */ }
+  }
+  await deleteDoc(doc(db, 'families', familyId, 'labReports', reportObj.ReportID));
+  await writeAudit(familyId, actor, 'REPORT_DELETED', `Deleted report "${reportObj.Title}"`);
 }
 
 /* ==========================================================================
-   DOCTOR APPOINTMENTS CRUD
+   APPOINTMENTS, DAILY ROUTINE, SETTINGS & TEAM RBAC MANAGEMENT
    ========================================================================== */
-export async function saveAppointment(familyId, data, apptId = '') {
-  if (!data.memberId) throw new Error('Please select a family member.');
-  const cleanDoc = String(data.doctorName || '').trim();
-  if (!cleanDoc) throw new Error('Doctor name is required.');
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || ''))
-    ? String(data.date)
-    : new Date().toISOString().slice(0, 10);
+export async function saveAppointmentRecord(familyId, actor, appt) {
+  assertRole(actor, ['ADMIN', 'CO_CAREGIVER']);
+  const parentId = String(appt.ParentID || '').trim();
+  const doctor = String(appt.DoctorName || '').trim();
+  const dateStr = String(appt.Date || '').trim();
+  if (!parentId || !doctor || !dateStr) throw new Error('Parent, Date, and Doctor Name are required.');
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
 
   const payload = {
-    memberId: data.memberId,
-    doctorName: cleanDoc,
-    specialty: String(data.specialty || '').trim(),
-    clinic: String(data.clinic || '').trim(),
-    date: cleanDate,
-    time: String(data.time || '10:30').trim(),
-    purpose: String(data.purpose || '').trim(),
-    questions: String(data.questions || '').trim(),
-    notes: String(data.notes || '').trim(),
-    status: String(data.status || 'UPCOMING').toUpperCase(),
+    ParentID: parentId,
+    Date: dateStr,
+    Time: String(appt.Time || '10:30').trim(),
+    DoctorName: doctor,
+    Specialty: String(appt.Specialty || '').trim(),
+    ClinicHospital: String(appt.ClinicHospital || '').trim(),
+    Purpose: String(appt.Purpose || '').trim(),
+    QuestionsChecklist: String(appt.QuestionsChecklist || '').trim(),
+    PostVisitNotes: String(appt.PostVisitNotes || '').trim(),
+    Status: String(appt.Status || 'UPCOMING').toUpperCase(),
     updatedAt: serverTimestamp()
   };
 
-  if (apptId) {
-    await updateDoc(doc(db, 'families', familyId, 'appointments', apptId), payload);
-    return apptId;
+  if (appt.ApptID) {
+    await updateDoc(doc(db, 'families', familyId, 'appointments', appt.ApptID), payload);
+    await writeAudit(familyId, actor, 'APPT_UPDATED', `Updated visit with ${doctor} (${dateStr})`);
+    return appt.ApptID;
   }
   const ref = await addDoc(famCol(familyId, 'appointments'), {
     ...payload,
     createdAt: serverTimestamp()
   });
+  await writeAudit(familyId, actor, 'APPT_CREATED', `Scheduled visit with ${doctor} (${dateStr})`);
   return ref.id;
 }
 
-export async function deleteAppointment(familyId, apptId) {
+export async function deleteAppointmentRecord(familyId, actor, apptId) {
+  assertRole(actor, ['ADMIN']);
   await deleteDoc(doc(db, 'families', familyId, 'appointments', apptId));
+  await writeAudit(familyId, actor, 'APPT_DELETED', `Deleted appointment ${apptId}`);
 }
 
-/* ==========================================================================
-   DAILY ROUTINE & WELLNESS (WATER, WALK, MEALS, SLEEP & MOOD)
-   ========================================================================== */
-export async function saveDailyRoutine(familyId, memberId, dateStr, patch) {
-  if (!memberId) throw new Error('Member ID is required.');
-  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))
-    ? String(dateStr)
-    : new Date().toISOString().slice(0, 10);
-  const docId = `${cleanDate}_${memberId}`;
-  const ref = doc(db, 'families', familyId, 'dailyRoutines', docId);
-  await setDoc(ref, {
-    memberId,
-    date: cleanDate,
+export async function saveRoutinePatch(familyId, actor, parentId, dateStr, patch) {
+  assertRole(actor, ['ADMIN', 'PARENT', 'CO_CAREGIVER', 'ATTENDANT']);
+  if (!canAccessParent(actor, parentId)) throw new Error('Unauthorized parent access.');
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? dateStr : new Date().toISOString().slice(0, 10);
+  const docId = `${cleanDate}_${parentId}`;
+  await setDoc(doc(db, 'families', familyId, 'dailyRoutines', docId), {
+    ParentID: parentId,
+    Date: cleanDate,
     ...patch,
+    UpdatedBy: actor.username || actor.email || 'user',
     updatedAt: serverTimestamp()
   }, { merge: true });
-  return docId;
+}
+
+export async function saveTeamMemberRole(familyId, actor, userForm, allMembers) {
+  assertRole(actor, ['ADMIN']);
+  const targetId = String(userForm.UserID || '').trim();
+  if (!targetId) {
+    throw new Error('To add a new person, share your Family Join Code so they can sign up with their email & password.');
+  }
+  const nextRole = normalizeRole(userForm.Role);
+  const nextStatus = String(userForm.Status || 'ACTIVE').toUpperCase();
+  const existing = (allMembers || []).find((u) => u.UserID === targetId);
+
+  if (existing && existing.Role === 'ADMIN' && existing.Status === 'ACTIVE' && (nextRole !== 'ADMIN' || nextStatus !== 'ACTIVE')) {
+    const activeAdmins = (allMembers || []).filter((u) => u.Role === 'ADMIN' && u.Status === 'ACTIVE');
+    if (activeAdmins.length <= 1) {
+      throw new Error('Cannot deactivate or demote the last active ADMIN account.');
+    }
+  }
+
+  await updateDoc(doc(db, 'families', familyId, 'teamMembers', targetId), {
+    Username: String(userForm.Username || existing?.Username || 'member').trim().toLowerCase(),
+    FullName: String(userForm.FullName || existing?.FullName || 'Member').trim(),
+    Email: String(userForm.Email || existing?.Email || '').trim().toLowerCase(),
+    Role: nextRole,
+    Status: nextStatus,
+    LinkedParentIDs: String(userForm.LinkedParentIDs || 'ALL').trim() || 'ALL',
+    updatedAt: serverTimestamp()
+  });
+  await writeAudit(familyId, actor, 'USER_RBAC_UPDATED', `Updated ${userForm.Username} -> ${nextRole} (${nextStatus})`);
+}
+
+export async function updateHubSettings(familyId, actor, settingsPatch) {
+  assertRole(actor, ['ADMIN']);
+  await setDoc(doc(db, 'families', familyId, 'settings', 'hub'), {
+    ...settingsPatch,
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+  if (settingsPatch.family_name) {
+    try {
+      await updateDoc(doc(db, 'families', familyId), { familyName: settingsPatch.family_name });
+    } catch { /* ignore */ }
+  }
+  await writeAudit(familyId, actor, 'SETTINGS_UPDATED', 'Updated family hub & pharmacy settings');
 }
 
 /* ==========================================================================
-   FAMILY SETTINGS (SINGLE DOC: families/{familyId}/settings/hub)
+   1-CLICK DEMO DATABASE SEEDER (ADMIN ONLY)
    ========================================================================== */
-export async function saveSettings(familyId, settingsObj) {
-  const ref = doc(db, 'families', familyId, 'settings', 'hub');
-  await setDoc(ref, {
-    ...settingsObj,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+export async function seedDemoFamilyData(familyId, actor) {
+  assertRole(actor, ['ADMIN']);
+  const existingParents = await getDocs(famCol(familyId, 'members'));
+  if (!existingParents.empty) {
+    throw new Error('Your family already has member profiles. Demo setup only runs when profiles are empty.');
+  }
+
+  const today = new Date();
+  const ymd = (offsetDays) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() + offsetDays);
+    return d.toISOString().slice(0, 10);
+  };
+  const todayStr = ymd(0);
+
+  // 1. Seed 2 Parents (Rajesh Mehta & Sunita Mehta)
+  const dadRef = doc(famCol(familyId, 'members'));
+  const momRef = doc(famCol(familyId, 'members'));
+  const batch = writeBatch(db);
+
+  batch.set(dadRef, {
+    FullName: 'Rajesh Mehta', RelationLabel: 'Father', Age: 68, Gender: 'Male', BloodGroup: 'O+',
+    Allergies: 'Sulfa drugs (Sample)', ConditionsNote: 'Morning brisk walk & blood pressure log',
+    PrimaryDoctorName: 'Dr. Vikram Deshmukh', PrimaryDoctorPhone: '+919820011223',
+    HospitalName: 'Sahyadri Multispeciality Hospital', EmergencyNote: 'Keep morning BP tablet strip in wallet.',
+    BPTargetSysMax: 135, BPTargetDiaMax: 85, FastingSugarMax: 120, PostMealSugarMax: 160,
+    LastCheckInAt: new Date().toISOString(), Status: 'ACTIVE', MemberRole: 'PARENT', createdAt: serverTimestamp()
+  });
+
+  batch.set(momRef, {
+    FullName: 'Sunita Mehta', RelationLabel: 'Mother', Age: 64, Gender: 'Female', BloodGroup: 'B+',
+    Allergies: 'None documented', ConditionsNote: 'Morning thyroid tablet 30m before tea',
+    PrimaryDoctorName: 'Dr. Meera Kulkarni', PrimaryDoctorPhone: '+919820044556',
+    HospitalName: 'Deenanath Care Clinic', EmergencyNote: 'Carries eye lubricant drops.',
+    BPTargetSysMax: 130, BPTargetDiaMax: 85, FastingSugarMax: 115, PostMealSugarMax: 155,
+    LastCheckInAt: '', Status: 'ACTIVE', MemberRole: 'PARENT', createdAt: serverTimestamp()
+  });
+
+  // 2. Seed 8 Visual Sample Medicines (including low-stock & out-of-stock examples)
+  const demoMeds = [
+    { ParentID: dadRef.id, MedicineName: 'Morning BP Tablet (Demo)', GenericComposition: 'Sample Amlo 5mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Pressure', MealTiming: 'After Food', slots: ['Morning'], PillColorName: 'Sky Blue', PillColorHex: '#60A5FA', PillShape: 'round', StockQty: 22, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
+    { ParentID: dadRef.id, MedicineName: 'Glycemic Support (Demo)', GenericComposition: 'Sample Met 500mg', DosageLabel: '1 tablet', PurposeTag: 'Blood Sugar', MealTiming: 'With Food', slots: ['Morning', 'Night'], PillColorName: 'Soft White', PillColorHex: '#F3F4F6', PillShape: 'oval', StockQty: 6, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
+    { ParentID: dadRef.id, MedicineName: 'Evening Lipid Tablet (Demo)', GenericComposition: 'Sample Statin 10mg', DosageLabel: '1 tablet', PurposeTag: 'Lipid Care', MealTiming: 'After Food', slots: ['Night'], PillColorName: 'Warm Peach', PillColorHex: '#FDBA74', PillShape: 'round', StockQty: 0, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
+    { ParentID: dadRef.id, MedicineName: 'Vitamin D3 Capsule (Demo)', GenericComposition: 'Cholecalciferol', DosageLabel: '1 capsule', PurposeTag: 'Supplement', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Amber Gold', PillColorHex: '#F59E0B', PillShape: 'capsule', StockQty: 18, StockUnit: 'Capsules', RefillAlertDays: 5, PrescribedBy: 'Dr. Vikram Deshmukh' },
+    { ParentID: momRef.id, MedicineName: 'Thyroid Morning Tablet (Demo)', GenericComposition: 'Sample Thyro 50mcg', DosageLabel: '1 tablet', PurposeTag: 'Thyroid', MealTiming: 'Before Food', slots: ['Morning'], PillColorName: 'Blush Pink', PillColorHex: '#F9A8D4', PillShape: 'round', StockQty: 26, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
+    { ParentID: momRef.id, MedicineName: 'Calcium & Bone Tablet (Demo)', GenericComposition: 'Calcium Citrate', DosageLabel: '1 tablet', PurposeTag: 'Bone Health', MealTiming: 'After Food', slots: ['Afternoon'], PillColorName: 'Ivory Cream', PillColorHex: '#EFE6D5', PillShape: 'oval', StockQty: 3, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
+    { ParentID: momRef.id, MedicineName: 'Joint Comfort Strip (Demo)', GenericComposition: 'Mobility Support', DosageLabel: '1 tablet', PurposeTag: 'Joint Care', MealTiming: 'With Food', slots: ['Evening'], PillColorName: 'Sage Mint', PillColorHex: '#6EE7B7', PillShape: 'strip', StockQty: 15, StockUnit: 'Tablets', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' },
+    { ParentID: momRef.id, MedicineName: 'Eye Lubricant Drops (Demo)', GenericComposition: 'Carboxymethylcellulose', DosageLabel: '2 drops', PurposeTag: 'Eye Care', MealTiming: 'After Food', slots: ['Morning', 'Night'], PillColorName: 'Clinical Teal', PillColorHex: '#0F766E', PillShape: 'dropper', StockQty: 24, StockUnit: 'Drops', RefillAlertDays: 5, PrescribedBy: 'Dr. Meera Kulkarni' }
+  ];
+
+  const medRefs = demoMeds.map((m) => {
+    const r = doc(famCol(familyId, 'medicines'));
+    batch.set(r, { ...m, DosesPerDay: m.slots.length, Status: 'ACTIVE', createdAt: serverTimestamp() });
+    return r.id;
+  });
+
+  // 3. Seed sample today's DoseLogs
+  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_${medRefs[0]}_Morning`), {
+    Date: todayStr, ParentID: dadRef.id, MedicineID: medRefs[0], MedicineName: demoMeds[0].MedicineName,
+    Slot: 'Morning', Status: 'TAKEN', ActionTime: '08:15 AM', MarkedBy: actor.username, loggedAt: serverTimestamp()
+  });
+  batch.set(doc(db, 'families', familyId, 'doseLogs', `${todayStr}_${medRefs[4]}_Morning`), {
+    Date: todayStr, ParentID: momRef.id, MedicineID: medRefs[4], MedicineName: demoMeds[4].MedicineName,
+    Slot: 'Morning', Status: 'TAKEN', ActionTime: '07:05 AM', MarkedBy: actor.username, loggedAt: serverTimestamp()
+  });
+
+  // 4. Seed 7 days of Vitals for Dad & Mom
+  const dadSys = [128, 132, 138, 129, 131, 134, 130];
+  const dadDia = [80, 82, 87, 79, 81, 84, 80];
+  const dadSug = [110, 148, 116, 165, 112, 142, 114];
+  for (let i = 6; i >= 0; i--) {
+    const idx = 6 - i;
+    const dStr = ymd(-i);
+    const sType = idx % 2 === 1 ? 'Post-Meal' : 'Fasting';
+    batch.set(doc(famCol(familyId, 'vitals')), {
+      Date: dStr, Timestamp: `${dStr}T08:30:00.000Z`, ParentID: dadRef.id,
+      SystolicBP: dadSys[idx], DiastolicBP: dadDia[idx], PulseBPM: 72 + (idx % 4),
+      BloodSugar: dadSug[idx], SugarType: sType, SpO2: 98, TempF: 98.2, WeightKg: 72.0,
+      CustomFlag: (dadSys[idx] > 135 || (sType === 'Post-Meal' && dadSug[idx] > 160)) ? 'ABOVE_TARGET' : 'WITHIN_TARGET',
+      Notes: idx === 2 ? 'After morning walk (demo)' : '', LoggedBy: actor.username, recordedAt: serverTimestamp()
+    });
+  }
+
+  // 5. Seed Sample Reports & Appointments
+  batch.set(doc(famCol(familyId, 'labReports')), {
+    Date: ymd(-5), ParentID: dadRef.id, Title: 'Quarterly HbA1c & Lipid Panel (Sample)',
+    Category: 'Blood Test', LabOrDoctorName: 'ThyroCare Diagnostics',
+    SummaryNotes: 'Sample demo report metadata. Upload a real PDF or photo to preview files from your Firestore vault.',
+    DriveFileID: 'DEMO_SAMPLE', MimeType: 'application/pdf', FileSizeKB: 320, ChunkCount: 0,
+    tags: ['Quarterly', 'Demo'], UploadedBy: actor.username, createdAt: serverTimestamp()
+  });
+  batch.set(doc(famCol(familyId, 'labReports')), {
+    Date: ymd(-12), ParentID: momRef.id, Title: 'Thyroid & Vitamin D Profile (Sample)',
+    Category: 'Blood Test', LabOrDoctorName: 'Deenanath Lab',
+    SummaryNotes: 'Sample demo report record for Mother.',
+    DriveFileID: 'DEMO_SAMPLE', MimeType: 'application/pdf', FileSizeKB: 280, ChunkCount: 0,
+    tags: ['Thyroid', 'Demo'], UploadedBy: actor.username, createdAt: serverTimestamp()
+  });
+
+  batch.set(doc(famCol(familyId, 'appointments')), {
+    ParentID: dadRef.id, Date: ymd(4), Time: '10:30', DoctorName: 'Dr. Vikram Deshmukh',
+    Specialty: 'Cardiology / Internal Medicine', ClinicHospital: 'Sahyadri Multispeciality Hospital',
+    Purpose: 'Quarterly BP & Sugar Log Review',
+    QuestionsChecklist: 'Share 30-day BP & Sugar printout\nConfirm evening tablet refill quantity',
+    PostVisitNotes: '', Status: 'UPCOMING', createdAt: serverTimestamp()
+  });
+  batch.set(doc(famCol(familyId, 'appointments')), {
+    ParentID: momRef.id, Date: ymd(9), Time: '17:00', DoctorName: 'Dr. Meera Kulkarni',
+    Specialty: 'General Physician', ClinicHospital: 'Deenanath Care Clinic',
+    Purpose: 'Thyroid Follow-Up & Calcium Refill',
+    QuestionsChecklist: 'Review latest blood test report\nCheck afternoon calcium timing',
+    PostVisitNotes: '', Status: 'UPCOMING', createdAt: serverTimestamp()
+  });
+
+  await batch.commit();
+  await writeAudit(familyId, actor, 'DEMO_DB_SEEDED', 'Seeded sample parents, visual medicines, vitals, reports & appointments');
 }
