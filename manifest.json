@@ -1,13 +1,13 @@
 {
   "name": "CareBridge Family Health Hub",
   "short_name": "CareBridge",
-  "description": "Private family organizer for daily medicines, refill alerts, BP/sugar logs, lab reports, and doctor visits.",
+  "description": "Private real-time family organizer for daily medicines, refill alerts, dose logs, vitals, and lab reports.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#F3EFE9",
-  "theme_color": "#2B2926",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1C1C1E",
   "categories": ["health", "lifestyle", "utilities"],
   "icons": [
     {
@@ -25,8 +25,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Today's Schedule",
-      "short_name": "Today",
+      "name": "Today's Doses",
+      "short_name": "Doses",
       "url": "./#schedule"
     },
     {

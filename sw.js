@@ -1,17 +1,29 @@
 /**
  * CareBridge Family Health Hub — Service Worker (sw.js)
- * Fast app-shell caching with Stale-While-Revalidate for static assets.
- * Never caches POST requests or private Google Drive file payloads.
+ * Fast app-shell caching while strictly bypassing Firebase Auth & Firestore.
  */
 
-const CACHE_NAME = 'carebridge-shell-v49';
+const CACHE_NAME = 'carebridge-firebase-v4';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './styles.css',
-  './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './js/firebase.js',
+  './js/auth.js',
+  './js/db.js',
+  './js/app.js'
+];
+
+const BYPASS_HOSTS = [
+  'firestore.googleapis.com',
+  'identitytoolkit.googleapis.com',
+  'securetoken.googleapis.com',
+  'firebaseio.com',
+  'firebaseinstallations.googleapis.com',
+  'googleapis.com',
+  'gstatic.com'
 ];
 
 self.addEventListener('install', (event) => {
@@ -23,30 +35,22 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-
-  // Never intercept non-GET requests (e.g., Apps Script POST API calls)
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-
-  // Skip Apps Script API calls and cross-origin sensitive requests
-  if (url.hostname.includes('script.google.com') || url.hostname.includes('googleusercontent.com')) {
+  if (BYPASS_HOSTS.some((host) => url.hostname.includes(host))) {
     return;
   }
 
-  // Navigation requests: serve cached shell fast, update in background
+  // Navigation requests: serve cached shell fast, refresh in background
   if (req.mode === 'navigate') {
     event.respondWith(
       caches.match('./index.html').then((cached) => {
