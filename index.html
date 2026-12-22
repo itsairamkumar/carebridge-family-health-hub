@@ -11,18 +11,56 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
-  <meta name="description" content="CareBridge Family Health Hub — Private medicine, refill, vitals, lab reports, and doctor visit organizer for families.">
-  <meta name="robots" content="index, follow">
+  <title>CareBridge Family Health Hub — Medicine, Refill &amp; Vitals Tracker</title>
+  <link rel="canonical" href="https://itsairamkumar.github.io/carebridge-family-health-hub/">
+  <meta name="description" content="CareBridge Family Health Hub is a free, private family organizer for daily medicines, smart refill reminders, BP and blood sugar charts, lab reports, and doctor visits — with Senior Parent Mode and real-time multi-family sync.">
+  <meta name="keywords" content="family health tracker, medicine reminder app, pill tracker for parents, blood pressure logbook, sugar tracker, senior parent mode, family health hub, refill alert PWA">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="author" content="Sairam">
   <meta name="google-site-verification" content="Hl1R7sA4qNuKbiUZqoTCDH1GEw-UDAUcf--UtyGV0Is" />
-  <meta property="og:title" content="CareBridge Family Health Hub">
-  <meta property="og:description" content="Private family organizer for daily medicines, refill alerts, BP/sugar logs, lab reports, and doctor visits — powered by Firebase Authentication and Cloud Firestore.">
+  <meta property="og:title" content="CareBridge Family Health Hub — Medicine, Refill &amp; Vitals Tracker">
+  <meta property="og:description" content="Private family organizer for daily medicines, refill alerts, BP and sugar logs, lab reports, and doctor visits — with Senior Parent Mode and live multi-device sync.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://itsairamkumar.github.io/carebridge-family-health-hub/">
+  <meta property="og:site_name" content="CareBridge Family Health Hub">
+  <meta property="og:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/icon.svg">
+  <meta property="og:locale" content="en_IN">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="CareBridge Family Health Hub">
-  <meta name="twitter:description" content="Private family medicine, refill, vitals, and health records organizer.">
-  <title>CareBridge Family Health Hub</title>
+  <meta name="twitter:description" content="Private family medicine, refill, vitals, lab reports, and doctor visit organizer with Senior Parent Mode.">
+  <meta name="twitter:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/icon.svg">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "CareBridge Family Health Hub",
+    "url": "https://itsairamkumar.github.io/carebridge-family-health-hub/",
+    "applicationCategory": "HealthApplication",
+    "operatingSystem": "Web, Android, iOS",
+    "description": "A private, multi-family organizer for daily medicine schedules, refill alerts, blood pressure and sugar logs, private lab report vault, doctor visits, and Senior Parent Mode.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "INR"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Sairam",
+      "url": "https://itsairamkumar.com"
+    },
+    "featureList": [
+      "Daily 4-slot medicine checklist (Morning, Afternoon, Evening, Night)",
+      "Visual pill identification and smart refill alerts",
+      "Blood pressure, pulse, blood sugar, SpO2, temperature, and weight charts",
+      "Private lab reports and prescription vault",
+      "Dedicated Senior Parent Mode with daily wellness routine tracking",
+      "4-role RBAC (Admin, Co-Caregiver, Parent, Attendant) with Family Join Codes",
+      "Print-ready Emergency Health Card, 30-Day Doctor Summary, and Travel Pill Packer",
+      "Installable Progressive Web App (PWA)"
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
@@ -960,7 +998,7 @@
               <div class="settings-right-stack">
                 <div class="surface-card">
                   <h3 style="margin-bottom:6px;">Family Invite &amp; Join Code</h3>
-                  <p class="helper-text">Invite Mom/Dad (`Parent`), Siblings (`Co-Caregiver`), or Home Nurse (`Attendant`) to join your isolated Firebase family hub.</p>
+                  <p class="helper-text">Invite Mom/Dad (<strong>Parent</strong>), Siblings (<strong>Co-Caregiver</strong>), or Home Nurse (<strong>Attendant</strong>) to join your isolated Firebase family hub.</p>
                   <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px;">
                     <span id="settings-join-code-badge" class="pill-tag badge-taken" style="font-size:15px; letter-spacing:0.12em; padding:7px 14px;">CB-....</span>
                     <button type="button" id="settings-copy-code-btn" class="btn-soft-sm">Copy Join Code</button>
@@ -1584,7 +1622,7 @@
             </select>
           </div>
           <div class="field-group span-2">
-            <label for="usr-linked" class="field-label">Linked Parent IDs (`ALL` or comma-separated IDs)</label>
+            <label for="usr-linked" class="field-label">Linked Parent IDs (<code>ALL</code> or comma-separated IDs)</label>
             <input type="text" id="usr-linked" class="field-input" value="ALL" placeholder="ALL">
             <p id="usr-parent-ids-hint" class="helper-text mt-2"></p>
           </div>

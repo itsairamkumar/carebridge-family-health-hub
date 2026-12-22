@@ -3,7 +3,7 @@
  * Fast app-shell caching while strictly bypassing Firebase Auth, Firestore & live weather/WHO APIs.
  */
 
-const CACHE_NAME = 'carebridge-firebase-v11';
+const CACHE_NAME = 'carebridge-firebase-v12';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
