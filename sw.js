@@ -3,7 +3,7 @@
  * Fast app-shell caching while strictly bypassing Firebase Auth, Firestore & live weather/WHO APIs.
  */
 
-const CACHE_NAME = 'carebridge-firebase-v10';
+const CACHE_NAME = 'carebridge-firebase-v11';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -27,6 +27,7 @@ const BYPASS_HOSTS = [
   'open-meteo.com',
   'bigdatacloud.net',
   'geojs.io',
+  'ipwho.is',
   'disease.sh'
 ];
 

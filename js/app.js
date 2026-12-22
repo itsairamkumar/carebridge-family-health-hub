@@ -592,54 +592,99 @@ function getWalkTip(w) {
   return `Pleasant weather for a morning or evening walk (${Math.round(w.temp)}°C)!`;
 }
 
-async function detectLocationCoords() {
-  const gpsCoords = await new Promise((resolve) => {
-    if (!('geolocation' in navigator)) return resolve(null);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-      () => resolve(null),
-      { timeout: 3500, maximumAge: 600000 }
-    );
-  });
-  if (gpsCoords) {
-    try {
-      const rev = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${gpsCoords.lat}&longitude=${gpsCoords.lon}&localityLanguage=en`);
-      const rData = await rev.json();
-      const cityName = rData.city || rData.locality || rData.principalSubdivision || 'Your Location';
-      return { lat: gpsCoords.lat, lon: gpsCoords.lon, city: cityName, country: rData.countryCode || '' };
-    } catch {
-      return { lat: gpsCoords.lat, lon: gpsCoords.lon, city: 'Your Location', country: '' };
-    }
-  }
-
+async function fetchIpLocationFast() {
   try {
     const ipRes = await fetch('https://get.geojs.io/v1/ip/geo.json');
-    const ip = await ipRes.json();
-    if (ip && ip.latitude && ip.longitude) {
-      return {
-        lat: Number(ip.latitude),
-        lon: Number(ip.longitude),
-        city: ip.city || ip.region || 'Your City',
-        country: ip.country_code || ''
-      };
+    if (ipRes.ok) {
+      const ip = await ipRes.json();
+      if (ip && ip.latitude && ip.longitude) {
+        return {
+          lat: Number(ip.latitude),
+          lon: Number(ip.longitude),
+          city: ip.city || ip.region || 'Your City',
+          country: ip.country_code || '',
+          source: 'ip'
+        };
+      }
+    }
+  } catch { /* fallback below */ }
+  try {
+    const res2 = await fetch('https://ipwho.is/');
+    if (res2.ok) {
+      const d = await res2.json();
+      if (d && d.success !== false && d.latitude && d.longitude) {
+        return {
+          lat: Number(d.latitude),
+          lon: Number(d.longitude),
+          city: d.city || d.region || 'Your City',
+          country: d.country_code || '',
+          source: 'ip'
+        };
+      }
     }
   } catch { /* ignore */ }
   return null;
 }
 
+async function fetchGpsLocation(timeoutMs = 5000) {
+  if (!('geolocation' in navigator)) return null;
+  const gpsCoords = await new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { timeout: timeoutMs, maximumAge: 600000, enableHighAccuracy: false }
+    );
+  });
+  if (!gpsCoords) return null;
+  try {
+    const rev = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${gpsCoords.lat}&longitude=${gpsCoords.lon}&localityLanguage=en`);
+    const rData = await rev.json();
+    const cityName = rData.city || rData.locality || rData.principalSubdivision || 'Your Location';
+    return { lat: gpsCoords.lat, lon: gpsCoords.lon, city: cityName, country: rData.countryCode || '', source: 'gps' };
+  } catch {
+    return { lat: gpsCoords.lat, lon: gpsCoords.lon, city: 'Your Location', country: '', source: 'gps' };
+  }
+}
+
+async function detectLocationCoords(allowGpsPrompt = false) {
+  // 1. If user explicitly asked for GPS, try GPS first
+  if (allowGpsPrompt) {
+    const gps = await fetchGpsLocation(6000);
+    if (gps) return gps;
+    return fetchIpLocationFast();
+  }
+
+  // 2. Otherwise check permission state so we NEVER stall 3.5s waiting on a popup
+  let gpsGranted = false;
+  if (navigator.permissions && navigator.permissions.query) {
+    try {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      gpsGranted = perm.state === 'granted';
+    } catch { gpsGranted = false; }
+  }
+  if (gpsGranted) {
+    const gps = await fetchGpsLocation(2500);
+    if (gps) return gps;
+  }
+
+  // 3. Instant silent IP geolocation (~150ms, zero permission popup)
+  return fetchIpLocationFast();
+}
+
 let weatherInFlight = false;
-async function fetchParentsWeather(forceCity) {
-  if (weatherInFlight && forceCity === undefined) return;
+async function fetchParentsWeather(forceCity, options = {}) {
+  const forceRefresh = Boolean(options.forceRefresh || forceCity !== undefined);
+  const allowGpsPrompt = Boolean(options.allowGpsPrompt);
+  if (weatherInFlight && !forceRefresh) return;
+
   const settingsCity = String((state.data.settings && state.data.settings.parents_city) || '').trim();
   const manualCity = String(forceCity !== undefined ? forceCity : (settingsCity || state.parentsCity || '')).trim();
   const cached = state.weather;
   const isFresh = cached && cached.fetchedAt && (Date.now() - cached.fetchedAt) < 1800000 &&
     (!manualCity || (cached.city && cached.city.toLowerCase() === manualCity.toLowerCase()));
 
-  if (isFresh && forceCity === undefined) {
-    renderWeatherWidgets();
-    return;
-  }
+  if (cached) renderWeatherWidgets();
+  if (isFresh && !forceRefresh) return;
 
   weatherInFlight = true;
   try {
@@ -648,9 +693,9 @@ async function fetchParentsWeather(forceCity) {
       const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(manualCity)}&count=1&format=json`);
       const geoData = await geoRes.json();
       const first = geoData && geoData.results && geoData.results[0];
-      if (first) loc = { lat: first.latitude, lon: first.longitude, city: first.name, country: first.country_code || '' };
+      if (first) loc = { lat: first.latitude, lon: first.longitude, city: first.name, country: first.country_code || '', source: 'manual' };
     } else {
-      loc = await detectLocationCoords();
+      loc = await detectLocationCoords(allowGpsPrompt);
     }
     if (!loc) return;
 
@@ -672,6 +717,7 @@ async function fetchParentsWeather(forceCity) {
       icon: info.icon,
       label: info.label,
       rain: info.rain || Number(cur.precipitation || 0) > 0.2,
+      source: loc.source || 'ip',
       fetchedAt: Date.now()
     };
     saveJson(STORAGE_KEYS.WEATHER, state.weather);
@@ -3680,18 +3726,16 @@ function bindEvents() {
   });
   document.getElementById('tp-print-btn').addEventListener('click', printTravelPacker);
 
-  // Dashboard Weather Pill Quick City Override
+  // Dashboard Weather Pill — click to refresh live GPS / Auto location (no manual typing needed)
   const wPill = document.getElementById('dashboard-weather-pill');
   if (wPill) {
     wPill.addEventListener('click', () => {
-      const nextCity = prompt('Enter Parents\' City for Live Weather (leave blank for Auto GPS/IP):', state.parentsCity || '');
-      if (nextCity !== null) {
-        state.parentsCity = nextCity.trim();
-        localStorage.setItem(STORAGE_KEYS.CITY, state.parentsCity);
-        broadcastSync('WEATHER_CITY', state.parentsCity);
-        fetchParentsWeather(state.parentsCity);
-        showToast(state.parentsCity ? `Updating weather for ${state.parentsCity}...` : 'Detecting location automatically...', 'info');
-      }
+      state.parentsCity = '';
+      localStorage.removeItem(STORAGE_KEYS.CITY);
+      localStorage.removeItem(STORAGE_KEYS.WEATHER);
+      broadcastSync('WEATHER_CITY', '');
+      showToast('Auto-detecting live weather via GPS/IP...', 'info');
+      fetchParentsWeather('', { forceRefresh: true, allowGpsPrompt: true });
     });
   }
 
