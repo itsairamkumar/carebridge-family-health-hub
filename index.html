@@ -18,576 +18,640 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
   <title>CareBridge Family Health Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
   <!-- =====================================================================
-       NON-SCROLLING SINGLE-VIEWPORT AUTH SCREEN (APPLE HEALTH MINIMALIST)
+       NON-SCROLLING LOGIN / ROLE PORTAL OVERLAY (100dvh)
        ===================================================================== -->
-  <section id="auth-screen" class="auth-screen" aria-label="Authentication">
-    <div class="auth-shell">
-      <div class="auth-brand-pane">
+  <section id="auth-screen" class="login-overlay" aria-label="Sign in to CareBridge">
+    <div class="login-window glass-frame">
+      <div class="login-left">
         <div class="brand-lockup">
-          <div class="brand-mark" aria-hidden="true">CB</div>
-          <span class="brand-title">CareBridge Hub</span>
+          <div class="brand-monogram" aria-hidden="true">CB</div>
+          <span class="brand-wordmark">CAREBRIDGE HUB</span>
         </div>
 
-        <div class="auth-hero">
-          <p class="auth-eyebrow">Family Health Notebook</p>
-          <h1>Family Care,<br>In One Place</h1>
-          <p>
-            Track daily medicines, refill alerts, visual pill guides, BP &amp; sugar logs, lab reports, doctor visits, and senior check-ins in real time.
+        <div class="login-hero">
+          <p class="eyebrow">FAMILY HEALTH NOTEBOOK</p>
+          <h1 class="display-title">
+            Family Care,<br>
+            <span class="accent-serif">In One Place</span>
+          </h1>
+          <p class="login-subtitle">
+            Track daily medicines, refill dates, visual pill guides, BP &amp; sugar logs, lab reports, and doctor visits &mdash; synced in real time across your family.
           </p>
         </div>
 
-        <div class="auth-feature-list">
-          <div class="auth-feature-item"><span class="auth-feature-dot"></span>Instant real-time sync powered by Cloud Firestore</div>
-          <div class="auth-feature-item"><span class="auth-feature-dot"></span>Visual pill identification &amp; Senior Parent Mode</div>
-          <div class="auth-feature-item"><span class="auth-feature-dot"></span>Private multi-family isolation &amp; Firebase Auth</div>
+        <div class="login-feature-card">
+          <div class="feature-card-title">Private Multi-Family Workspace</div>
+          <div class="feature-points">
+            <div class="feature-point"><span class="fp-dot dot-teal"></span>Real-time Cloud Firestore sync (zero refresh)</div>
+            <div class="feature-point"><span class="fp-dot dot-dark"></span>Visual pill guides &amp; simplified Senior Parent Mode</div>
+            <div class="feature-point"><span class="fp-dot dot-emerald"></span>Role-based access with Family Join Code</div>
+          </div>
         </div>
       </div>
 
-      <div class="auth-form-pane">
-        <div class="auth-form-head">
-          <h2 id="auth-heading">Sign In</h2>
-          <button type="button" class="btn btn-outline btn-sm pwa-install-btn" hidden>Install App</button>
-        </div>
-
-        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
-          <button type="button" class="auth-tab active" data-auth-tab="signin" role="tab" aria-selected="true">Sign In</button>
-          <button type="button" class="auth-tab" data-auth-tab="signup" role="tab" aria-selected="false">Sign Up</button>
-          <button type="button" class="auth-tab" data-auth-tab="reset" role="tab" aria-selected="false">Reset</button>
-        </div>
-
-        <div id="auth-error" class="inline-msg error" hidden role="alert"></div>
-        <div id="auth-success" class="inline-msg success" hidden role="status"></div>
-
-        <form id="signin-form" class="auth-form" novalidate>
-          <div class="field">
-            <label for="signin-email">Email Address</label>
-            <input type="email" id="signin-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+      <div class="login-right">
+        <div class="login-panel">
+          <div class="panel-top-row">
+            <h2 id="auth-heading">Sign In</h2>
+            <button type="button" class="pill-mini-btn pwa-install-btn" hidden>Install App</button>
           </div>
-          <div class="field">
-            <label for="signin-password">Password</label>
-            <input type="password" id="signin-password" class="input" autocomplete="current-password" placeholder="Enter your password" required>
-          </div>
-          <button type="submit" id="signin-submit" class="btn btn-primary btn-block">Enter Family Hub</button>
-        </form>
 
-        <form id="signup-form" class="auth-form" hidden novalidate>
-          <div class="field">
-            <label for="signup-mode">Account Setup</label>
-            <select id="signup-mode" class="select">
-              <option value="create" selected>Create New Family (Admin / Owner)</option>
-              <option value="join">Join Existing Family (with Join Code)</option>
-            </select>
+          <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+            <button type="button" class="auth-tab active" data-auth-tab="signin" role="tab" aria-selected="true">Sign In</button>
+            <button type="button" class="auth-tab" data-auth-tab="signup" role="tab" aria-selected="false">Sign Up</button>
+            <button type="button" class="auth-tab" data-auth-tab="reset" role="tab" aria-selected="false">Reset</button>
           </div>
-          <div class="field" id="signup-family-group">
-            <label for="signup-family">Family Workspace Name</label>
-            <input type="text" id="signup-family" class="input" placeholder="e.g. Mehta Family Care Hub">
-          </div>
-          <div class="form-grid-2" id="signup-join-group" hidden>
+
+          <div id="auth-error" class="inline-msg error" hidden role="alert"></div>
+          <div id="auth-success" class="inline-msg success" hidden role="status"></div>
+
+          <form id="signin-form" class="auth-form" novalidate>
             <div class="field">
-              <label for="signup-join-code">Join Code</label>
-              <input type="text" id="signup-join-code" class="input" placeholder="CB-7K2M" style="text-transform:uppercase;">
+              <label for="signin-email">Email Address</label>
+              <input type="email" id="signin-email" class="input" autocomplete="email" placeholder="you@example.com" required>
             </div>
             <div class="field">
-              <label for="signup-role">Account Type</label>
-              <select id="signup-role" class="select">
-                <option value="co_caregiver">Co-Caregiver (Sibling / Spouse)</option>
-                <option value="parent">Parent (Senior Parent Mode)</option>
-                <option value="attendant">Attendant (Nurse / Helper)</option>
+              <label for="signin-password">Password</label>
+              <input type="password" id="signin-password" class="input" autocomplete="current-password" placeholder="Enter your password" required>
+            </div>
+            <button type="submit" id="signin-submit" class="cta-pill-dark btn-block">
+              <span>Enter Family Hub</span>
+              <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
+            </button>
+          </form>
+
+          <form id="signup-form" class="auth-form" hidden novalidate>
+            <div class="field">
+              <label for="signup-mode">Account Setup</label>
+              <select id="signup-mode" class="select">
+                <option value="create" selected>Create New Family (Admin / Owner)</option>
+                <option value="join">Join Existing Family (with Join Code)</option>
               </select>
             </div>
-          </div>
-          <div class="form-grid-2">
-            <div class="field">
-              <label for="signup-name">Your Full Name</label>
-              <input type="text" id="signup-name" class="input" autocomplete="name" placeholder="Ananya Mehta" required>
+            <div class="field" id="signup-family-group">
+              <label for="signup-family">Family Workspace Name</label>
+              <input type="text" id="signup-family" class="input" placeholder="e.g. Mehta Family Care Hub">
+            </div>
+            <div class="form-grid-2" id="signup-join-group" hidden>
+              <div class="field">
+                <label for="signup-join-code">Join Code</label>
+                <input type="text" id="signup-join-code" class="input" placeholder="CB-7K2M" style="text-transform:uppercase;">
+              </div>
+              <div class="field">
+                <label for="signup-role">Account Type</label>
+                <select id="signup-role" class="select">
+                  <option value="co_caregiver">Co-Caregiver (Sibling / Spouse)</option>
+                  <option value="parent">Parent (Senior Parent Mode)</option>
+                  <option value="attendant">Attendant (Nurse / Helper)</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="signup-name">Full Name</label>
+                <input type="text" id="signup-name" class="input" autocomplete="name" placeholder="Ananya Mehta" required>
+              </div>
+              <div class="field">
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+              </div>
             </div>
             <div class="field">
-              <label for="signup-email">Email Address</label>
-              <input type="email" id="signup-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+              <label for="signup-password">Password (min 6 characters)</label>
+              <input type="password" id="signup-password" class="input" autocomplete="new-password" minlength="6" placeholder="Create a secure password" required>
             </div>
-          </div>
-          <div class="field">
-            <label for="signup-password">Password (min 6 characters)</label>
-            <input type="password" id="signup-password" class="input" autocomplete="new-password" minlength="6" placeholder="Create a secure password" required>
-          </div>
-          <button type="submit" id="signup-submit" class="btn btn-indigo btn-block">Create Family Account</button>
-        </form>
+            <button type="submit" id="signup-submit" class="cta-pill-dark btn-block">
+              <span>Create Family Account</span>
+              <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
+            </button>
+          </form>
 
-        <form id="reset-form" class="auth-form" hidden novalidate>
-          <div class="field">
-            <label for="reset-email">Registered Email Address</label>
-            <input type="email" id="reset-email" class="input" autocomplete="email" placeholder="you@example.com" required>
-          </div>
-          <button type="submit" id="reset-submit" class="btn btn-primary btn-block">Send Reset Link</button>
-        </form>
+          <form id="reset-form" class="auth-form" hidden novalidate>
+            <div class="field">
+              <label for="reset-email">Registered Email Address</label>
+              <input type="email" id="reset-email" class="input" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+            <button type="submit" id="reset-submit" class="cta-pill-dark btn-block">
+              <span>Send Reset Link</span>
+              <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
+            </button>
+          </form>
 
-        <p class="auth-footnote">Organizer &amp; reminder tool only.</p>
+          <p class="auth-footnote">Organizer &amp; reminder tool only.</p>
+        </div>
       </div>
     </div>
   </section>
 
   <!-- =====================================================================
-       CAREGIVER APPLICATION SHELL (APPLE HEALTH MINIMALIST)
+       CAREGIVER APPLICATION SHELL (ORIGINAL FLOATING PILL RAIL + TOPBAR)
        ===================================================================== -->
-  <div id="app-shell" class="app-shell" hidden>
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand-mark dark" aria-hidden="true">CB</div>
-        <div class="topbar-brand-meta">
-          <span id="topbar-family-name" class="topbar-family">Family Health Hub</span>
-          <span class="topbar-sync">
-            <span class="sync-dot"></span>
-            <span id="topbar-clock">--:--</span>
-            <span>&middot;</span>
-            <span id="topbar-sync-label">Live sync</span>
-          </span>
-        </div>
-      </div>
+  <div id="app-shell" class="app-viewport" hidden>
+    <div class="shell-window glass-frame">
 
-      <nav id="member-filter-bar" class="topbar-center" aria-label="Select parent profile"></nav>
-
-      <div class="topbar-right">
-        <button type="button" class="btn btn-outline btn-sm pwa-install-btn" hidden>Install App</button>
-        <button type="button" id="open-senior-btn" class="btn btn-primary btn-sm">Senior View</button>
-        <span id="user-display-pill" class="user-pill">Owner</span>
-        <button type="button" id="logout-btn" class="btn btn-outline btn-sm">Sign Out</button>
-      </div>
-    </header>
-
-    <div class="workspace-body">
-      <aside class="sidebar" aria-label="Primary navigation">
-        <button type="button" class="nav-btn active" data-view="overview">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-          Overview
-        </button>
-        <button type="button" class="nav-btn" data-view="schedule">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 15l2 2 4-4"/></svg>
-          Today&rsquo;s Schedule
-        </button>
-        <button type="button" class="nav-btn" data-view="medicines">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>
-          Medicines &amp; Refills
-          <span id="nav-refill-badge" class="nav-badge" hidden>0</span>
-        </button>
-        <button type="button" class="nav-btn" data-view="vitals">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          Vitals &amp; Charts
-        </button>
-        <button type="button" class="nav-btn" data-view="reports">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-          Lab Reports
-        </button>
-        <button type="button" class="nav-btn" data-view="visits">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6 6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>
-          Doctor Visits
-        </button>
-        <button type="button" class="nav-btn" data-view="emergency">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
-          Emergency Card
-        </button>
-        <button type="button" class="nav-btn" data-view="settings">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Members &amp; Settings
-        </button>
-      </aside>
-
-      <main class="main-stage">
-        <div id="global-error" class="inline-msg error" hidden role="alert"></div>
-
-        <!-- VIEW 1: OVERVIEW DASHBOARD -->
-        <section id="view-overview" class="view-section active">
-          <div class="hero-stage">
-            <div>
-              <p class="section-eyebrow">DAILY LOG</p>
-              <h1 class="hero-title">Parents&rsquo; Care<br><span>At a Glance</span></h1>
-              <p class="hero-copy">Today&rsquo;s medicines, upcoming refills, logged vitals, daily routine, and check-ins.</p>
-              <div class="row-actions">
-                <button type="button" class="btn btn-primary" data-goto="schedule">Today&rsquo;s Schedule &rarr;</button>
-                <button type="button" class="btn btn-outline" data-open-dialog="vital-dialog">+ Log BP / Sugar</button>
-              </div>
+      <!-- TOP FLOATING BAR -->
+      <header class="shell-topbar">
+        <div class="topbar-left">
+          <div class="brand-lockup compact">
+            <div class="brand-monogram" aria-hidden="true">CB</div>
+            <div class="topbar-brand-meta">
+              <span id="topbar-family-name" class="brand-wordmark">CAREBRIDGE HUB</span>
+              <span class="brand-clock">
+                <span class="sync-dot"></span>
+                <span id="topbar-clock">--:--</span>
+                <span>&middot;</span>
+                <span id="topbar-sync-label">Live</span>
+              </span>
             </div>
           </div>
+        </div>
 
-          <div id="overview-status-strip" class="status-strip-row">
-            <div id="morning-pulse-banner" class="alert-banner pulse-calm" hidden></div>
-            <div id="overview-refill-banner" class="alert-banner" hidden></div>
+        <!-- CENTER FROSTED PILL BAR: Parent Switcher -->
+        <nav id="member-filter-bar" class="topbar-pill-nav" aria-label="Select parent profile"></nav>
+
+        <!-- RIGHT ACTIONS & STATUS -->
+        <div class="topbar-right">
+          <button type="button" class="btn btn-outline btn-sm pwa-install-btn" hidden>Install App</button>
+          <button type="button" id="open-senior-btn" class="cta-pill-dark cta-compact">
+            <span>Senior View</span>
+            <span class="cta-circle-arrow" aria-hidden="true">&#8599;</span>
+          </button>
+          <span id="user-display-pill" class="role-badge">Owner</span>
+          <button type="button" id="logout-btn" class="icon-circle-btn" title="Sign Out" aria-label="Sign Out">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- MAIN BODY WITH DETACHED VERTICAL PILL SIDEBAR -->
+      <div class="shell-body">
+
+        <aside class="sidebar-rail" aria-label="Primary navigation">
+          <div class="rail-nav-list">
+            <button type="button" class="nav-btn rail-btn active" data-view="overview" title="Overview Dashboard" aria-label="Overview Dashboard">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+              <span class="rail-label">Home</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="schedule" title="Today's Schedule" aria-label="Today's Schedule">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="4" width="18" height="17" rx="3"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 15l2 2 4-4"/></svg>
+              <span class="rail-label">Today</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="medicines" title="Medicines &amp; Refills" aria-label="Medicines and Refills">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="8" width="18" height="8" rx="4" transform="rotate(-45 12 12)"/><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"/></svg>
+              <span class="rail-label">Meds</span>
+              <span id="nav-refill-badge" class="rail-badge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="vitals" title="Vitals &amp; Charts" aria-label="Vitals and Charts">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              <span class="rail-label">Vitals</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="reports" title="Lab Reports Vault" aria-label="Lab Reports Vault">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+              <span class="rail-label">Reports</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="visits" title="Doctor Visits" aria-label="Doctor Visits">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6 6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6 6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>
+              <span class="rail-label">Visits</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="emergency" title="Emergency Health Card" aria-label="Emergency Health Card">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
+              <span class="rail-label">SOS</span>
+            </button>
+            <button type="button" class="nav-btn rail-btn" data-view="settings" title="Members &amp; Settings" aria-label="Members and Settings">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="rail-label">Setup</span>
+            </button>
           </div>
+        </aside>
 
-          <!-- Signature Apple Health Bento Row -->
-          <div class="bento-row">
-            <article class="bento-featured">
-              <div class="featured-visual" id="featured-med-visual"></div>
-              <div class="featured-body">
-                <div class="featured-meta">
-                  <span class="micro-tag" id="featured-eyebrow">FEATURED MEDICINE</span>
-                  <span class="micro-tag" id="featured-counter">00 / 00</span>
+        <main class="content-stage">
+          <div id="global-error" class="inline-msg error" hidden role="alert"></div>
+
+          <!-- VIEW 1: OVERVIEW DASHBOARD -->
+          <section id="view-overview" class="view-section active">
+            <div class="hero-stage">
+              <div>
+                <p class="eyebrow">DAILY LOG</p>
+                <h1 class="display-title">Parents&rsquo; Care<br><span class="accent-serif">At a Glance</span></h1>
+                <p class="hero-copy">Today&rsquo;s medicines, upcoming refills, logged vitals, and check-ins.</p>
+                <div class="hero-cta-row">
+                  <button type="button" class="cta-pill-dark" data-goto="schedule">
+                    <span>Today&rsquo;s Schedule</span>
+                    <span class="cta-circle-arrow" aria-hidden="true">&rarr;</span>
+                  </button>
+                  <button type="button" class="cta-pill-ghost" data-open-dialog="vital-dialog">
+                    <span class="ghost-circle-icon" aria-hidden="true">+</span>
+                    <span>Log BP / Sugar</span>
+                  </button>
                 </div>
-                <h3 id="featured-title" class="featured-title">No medicines yet</h3>
-                <p id="featured-desc" class="featured-desc">Add a parent profile and medicines to preview visual pills.</p>
-                <button type="button" class="inline-link" data-goto="medicines">View Details &rarr;</button>
-                <div class="featured-footer">
-                  <span class="meta-line" id="featured-stock-note"></span>
-                  <div class="row-actions">
-                    <button type="button" id="featured-prev-btn" class="circle-btn" aria-label="Previous medicine">&larr;</button>
-                    <button type="button" id="featured-next-btn" class="circle-btn dark" aria-label="Next medicine">&rarr;</button>
+              </div>
+            </div>
+
+            <div class="dashboard-status-row">
+              <div id="morning-pulse-banner" class="alert-banner pulse-calm" hidden></div>
+              <div id="overview-refill-banner" class="alert-banner" hidden></div>
+            </div>
+
+            <!-- Signature Bento Row -->
+            <div class="bento-row">
+              <article class="bento-featured">
+                <div class="featured-visual" id="featured-med-visual"></div>
+                <div class="featured-body">
+                  <div class="featured-meta">
+                    <span class="micro-tag" id="featured-eyebrow">FEATURED MEDICINE</span>
+                    <span class="micro-counter" id="featured-counter">00 / 00</span>
+                  </div>
+                  <h3 id="featured-title" class="featured-title">No medicines yet</h3>
+                  <p id="featured-desc" class="featured-desc">Add a parent profile and medicines to preview visual pills.</p>
+                  <button type="button" class="inline-link" data-goto="medicines">View Details &rarr;</button>
+                  <div class="featured-footer">
+                    <span class="meta-line" id="featured-stock-note"></span>
+                    <div class="row-actions">
+                      <button type="button" id="featured-prev-btn" class="circle-nav-btn" aria-label="Previous medicine">&larr;</button>
+                      <button type="button" id="featured-next-btn" class="circle-nav-btn dark" aria-label="Next medicine">&rarr;</button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
+              </article>
 
-            <article class="bento-kpi-list">
-              <div class="kpi-row">
-                <span class="kpi-row-label"><span class="kpi-dot dot-blue"></span>Logged Today</span>
-                <strong id="kpi-taken-ratio">0/0</strong>
-              </div>
-              <div class="kpi-row">
-                <span class="kpi-row-label"><span class="kpi-dot dot-amber"></span>Low-Stock Refills</span>
-                <strong id="kpi-refills">0</strong>
-              </div>
-              <div class="kpi-row">
-                <span class="kpi-row-label"><span class="kpi-dot dot-teal"></span>Upcoming Visits</span>
-                <strong id="kpi-visits">0</strong>
-              </div>
-            </article>
-
-            <article class="bento-emergency-tile">
-              <div class="tile-top">
-                <div class="tile-icon" aria-hidden="true">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
+              <article class="bento-kpi-band">
+                <div class="kpi-item">
+                  <span class="kpi-row-left"><span class="kpi-status-dot dot-blue"></span>Logged Today</span>
+                  <strong id="kpi-taken-ratio" class="kpi-num">0/0</strong>
                 </div>
-                <button type="button" class="circle-btn" data-goto="emergency" aria-label="Open emergency card">&rarr;</button>
-              </div>
-              <div>
-                <h3>Emergency Card</h3>
-                <p>One-tap printable A4 health summary and 30-day doctor logbook.</p>
-              </div>
-            </article>
-          </div>
+                <div class="kpi-item">
+                  <span class="kpi-row-left"><span class="kpi-status-dot dot-amber"></span>Low-Stock Refills</span>
+                  <strong id="kpi-refills" class="kpi-num">0</strong>
+                </div>
+                <div class="kpi-item">
+                  <span class="kpi-row-left"><span class="kpi-status-dot dot-teal"></span>Upcoming Visits</span>
+                  <strong id="kpi-visits" class="kpi-num">0</strong>
+                </div>
+              </article>
 
-          <div class="two-col">
-            <div class="card">
+              <article class="bento-emergency-tile">
+                <div class="tile-top">
+                  <div class="dark-card-avatar" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="12" y1="9" x2="12" y2="15"/><line x1="9" y1="12" x2="15" y2="12"/></svg>
+                  </div>
+                  <button type="button" class="dark-card-arrow" data-goto="emergency" aria-label="Open emergency card">&rarr;</button>
+                </div>
+                <div class="dark-card-body">
+                  <h3>Emergency Card</h3>
+                  <p>One-tap printable A4 health summary and 30-day doctor logbook.</p>
+                </div>
+              </article>
+            </div>
+
+            <div class="two-col">
+              <div class="surface-card">
+                <div class="card-head">
+                  <h3>Today&rsquo;s Next Doses</h3>
+                  <button type="button" class="inline-link" data-goto="schedule">Full Checklist &rarr;</button>
+                </div>
+                <div id="overview-schedule-list" class="list-stack"></div>
+              </div>
+
+              <div class="surface-card">
+                <div class="card-head">
+                  <h3>Latest Logged Readings</h3>
+                  <button type="button" class="inline-link" data-goto="vitals">View Charts &rarr;</button>
+                </div>
+                <div id="overview-vitals-list" class="list-stack"></div>
+              </div>
+            </div>
+
+            <!-- Daily Routine & Wellness Snapshot + Open-Meteo Weather -->
+            <div class="surface-card">
               <div class="card-head">
-                <h3>Today&rsquo;s Next Doses</h3>
-                <button type="button" class="inline-link" data-goto="schedule">Full Checklist &rarr;</button>
+                <div>
+                  <h3>Today&rsquo;s Daily Routine &amp; Wellness</h3>
+                  <div class="meta-line">Hydration, walk streak, meals, sleep &amp; mood check-ins logged by Mom/Dad or attendant.</div>
+                </div>
+                <div id="dashboard-weather-pill" class="weather-widget-pill" hidden></div>
               </div>
-              <div id="overview-schedule-list" class="list-stack"></div>
+              <div id="dashboard-routine-grid" class="routine-snapshot-grid"></div>
             </div>
+          </section>
 
-            <div class="card">
-              <div class="card-head">
-                <h3>Latest Logged Readings</h3>
-                <button type="button" class="inline-link" data-goto="vitals">View Charts &rarr;</button>
-              </div>
-              <div id="overview-vitals-list" class="list-stack"></div>
-            </div>
-          </div>
-
-          <!-- Daily Routine & Wellness Snapshot + Open-Meteo Weather -->
-          <div class="card">
-            <div class="card-head">
+          <!-- VIEW 2: TODAY'S MEDICINE SCHEDULE -->
+          <section id="view-schedule" class="view-section">
+            <div class="view-header">
               <div>
-                <h3>Today&rsquo;s Daily Routine &amp; Wellness</h3>
-                <div class="meta-line">Hydration, walk streak, meals, sleep &amp; mood check-ins.</div>
+                <p class="eyebrow">DAILY CHECKLIST</p>
+                <h2 class="section-title">Today&rsquo;s Medicine Schedule</h2>
               </div>
-              <div id="dashboard-weather-pill" class="weather-pill" hidden></div>
-            </div>
-            <div id="dashboard-routine-grid" class="routine-grid"></div>
-          </div>
-        </section>
-
-        <!-- VIEW 2: TODAY'S MEDICINE SCHEDULE -->
-        <section id="view-schedule" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">DAILY CHECKLIST</p>
-              <h2 class="section-title">Today&rsquo;s Medicine Schedule</h2>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-outline btn-sm" id="open-travel-packer-btn">Travel Packer</button>
-              <span id="schedule-date-badge" class="badge badge-indigo"></span>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="progress-meta">
-              <strong id="schedule-progress-label">0 of 0 doses logged</strong>
-              <span id="schedule-progress-pct" class="progress-pct">0%</span>
-            </div>
-            <div class="progress-track"><div id="schedule-progress-bar" class="progress-fill"></div></div>
-          </div>
-
-          <div id="schedule-overdue-banner" class="alert-banner" hidden></div>
-
-          <div class="slot-filter-row" id="schedule-slot-filters">
-            <button type="button" class="slot-chip active" data-slot-filter="ALL">All Slots</button>
-            <button type="button" class="slot-chip" data-slot-filter="morning">Morning</button>
-            <button type="button" class="slot-chip" data-slot-filter="afternoon">Afternoon</button>
-            <button type="button" class="slot-chip" data-slot-filter="night">Night</button>
-          </div>
-
-          <div id="schedule-groups" class="list-stack"></div>
-        </section>
-
-        <!-- VIEW 3: MEDICINES & REFILLS -->
-        <section id="view-medicines" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">INVENTORY &amp; REFILLS</p>
-              <h2 class="section-title">Medicines &amp; Stock</h2>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-emerald btn-sm" id="whatsapp-refill-btn">WhatsApp Refill Order</button>
-              <button type="button" class="btn btn-primary btn-sm" id="add-medicine-btn">+ Add Medicine</button>
-            </div>
-          </div>
-
-          <div class="filter-bar">
-            <input type="search" id="med-search-input" class="input" placeholder="Search medicine name, composition, or purpose...">
-            <select id="med-refill-filter" class="select" style="max-width:210px;">
-              <option value="ALL">All Stock Status</option>
-              <option value="LOW">Low Stock / Out of Stock</option>
-              <option value="OK">Sufficient Stock</option>
-            </select>
-          </div>
-
-          <div id="medicines-grid" class="cards-grid"></div>
-        </section>
-
-        <!-- VIEW 4: VITALS & CHARTS -->
-        <section id="view-vitals" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">LOGBOOK &amp; TRENDS</p>
-              <h2 class="section-title">Vitals &amp; Charts</h2>
-            </div>
-            <div class="row-actions">
-              <div class="slot-filter-row" id="vitals-range-pills">
-                <button type="button" class="slot-chip" data-range="7">7d</button>
-                <button type="button" class="slot-chip active" data-range="14">14d</button>
-                <button type="button" class="slot-chip" data-range="30">30d</button>
-                <button type="button" class="slot-chip" data-range="90">90d</button>
-              </div>
-              <button type="button" class="btn btn-outline btn-sm" id="export-vitals-csv-btn">Export CSV</button>
-              <button type="button" class="btn btn-primary btn-sm" data-open-dialog="vital-dialog">+ Log Vital</button>
-            </div>
-          </div>
-
-          <div class="two-col">
-            <div class="card">
-              <div class="card-head">
-                <h3>Blood Pressure Trend</h3>
-                <span class="badge">mmHg</span>
-              </div>
-              <div id="bp-chart-box" class="chart-box"></div>
-            </div>
-            <div class="card">
-              <div class="card-head">
-                <h3>Blood Sugar Trend</h3>
-                <span class="badge">mg/dL</span>
-              </div>
-              <div id="sugar-chart-box" class="chart-box"></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head"><h3>Recorded Vitals History</h3></div>
-            <div class="table-wrap">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Member</th>
-                    <th>Type</th>
-                    <th>Value</th>
-                    <th>Target Status</th>
-                    <th>Recorded</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody id="vitals-table-body"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW 5: LAB REPORTS -->
-        <section id="view-reports" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">HEALTH RECORDS</p>
-              <h2 class="section-title">Lab Reports Vault</h2>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" data-open-dialog="report-dialog">+ Add Report</button>
-          </div>
-
-          <div class="filter-bar">
-            <input type="search" id="report-search-input" class="input" placeholder="Search title, lab name, or notes...">
-            <select id="report-category-filter" class="select" style="max-width:210px;">
-              <option value="ALL">All Categories</option>
-              <option value="Blood Test">Blood Test</option>
-              <option value="Prescription">Prescription</option>
-              <option value="Scan / X-Ray">Scan / X-Ray</option>
-              <option value="ECG / Heart">ECG / Heart</option>
-              <option value="Discharge Summary">Discharge Summary</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-
-          <div id="reports-grid" class="cards-grid"></div>
-        </section>
-
-        <!-- VIEW 6: DOCTOR VISITS & WHO ADVISORIES -->
-        <section id="view-visits" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">CONSULTATIONS &amp; PREPARATION</p>
-              <h2 class="section-title">Doctor Visits &amp; Follow-Ups</h2>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="add-visit-btn">+ Schedule Visit</button>
-          </div>
-
-          <div id="visits-grid" class="cards-grid"></div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h3>Seasonal Health Advisories</h3>
-                <div class="meta-line">Official WHO reference guides &mdash; informational only.</div>
-              </div>
-              <span id="who-sync-pill" class="badge">WHO &middot; Auto-sync</span>
-            </div>
-            <div id="who-grid" class="who-grid"></div>
-          </div>
-        </section>
-
-        <!-- VIEW 7: EMERGENCY HEALTH CARD & PRINT SUMMARIES -->
-        <section id="view-emergency" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">PRINT-READY A4 SUMMARIES</p>
-              <h2 class="section-title">Emergency Health Card</h2>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-primary btn-sm" id="print-emergency-btn">Print Health Card</button>
-              <button type="button" class="btn btn-indigo btn-sm" id="print-doctor-summary-btn">Print 30-Day Doctor Summary</button>
-            </div>
-          </div>
-          <div id="emergency-cards-grid" class="cards-grid"></div>
-        </section>
-
-        <!-- VIEW 8: MEMBERS, TARGETS, SETTINGS & BACKUP -->
-        <section id="view-settings" class="view-section">
-          <div class="section-header">
-            <div>
-              <p class="section-eyebrow">CONFIGURATION &amp; PROFILES</p>
-              <h2 class="section-title">Members &amp; Family Settings</h2>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="add-member-btn">+ Add Member Profile</button>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h3>Parent &amp; Member Profiles</h3>
-                <div class="meta-line">Enter doctor-advised target numbers for neutral logbook comparisons.</div>
-              </div>
-            </div>
-            <div id="members-grid" class="cards-grid"></div>
-          </div>
-
-          <div class="two-col">
-            <form id="settings-form" class="card" style="display:flex; flex-direction:column; gap:10px;">
-              <h3 style="margin:0 0 4px;">Hub &amp; Pharmacy Settings</h3>
-              <div class="field">
-                <label for="set-family-name">Family Hub Name</label>
-                <input type="text" id="set-family-name" class="input" placeholder="e.g. Mehta Family Care Hub">
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label for="set-emerg-name">Primary Caregiver Name</label>
-                  <input type="text" id="set-emerg-name" class="input">
-                </div>
-                <div class="field">
-                  <label for="set-emerg-phone">Primary Caregiver Phone</label>
-                  <input type="tel" id="set-emerg-phone" class="input" placeholder="+919876543210">
-                </div>
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label for="set-pharmacy-name">Local Pharmacy Name</label>
-                  <input type="text" id="set-pharmacy-name" class="input">
-                </div>
-                <div class="field">
-                  <label for="set-pharmacy-wa">Pharmacy WhatsApp</label>
-                  <input type="text" id="set-pharmacy-wa" class="input" placeholder="919876543210">
-                </div>
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label for="set-parents-city">Parents&rsquo; City (Weather)</label>
-                  <input type="text" id="set-parents-city" class="input" placeholder="e.g. Pune, Mumbai, Bhubaneswar">
-                </div>
-                <div class="field">
-                  <label for="set-caregiver-tz">Your Timezone (Dual Clock)</label>
-                  <select id="set-caregiver-tz" class="select">
-                    <option value="Asia/Kolkata">India (IST)</option>
-                    <option value="America/New_York">US East (EST/EDT)</option>
-                    <option value="America/Chicago">US Central (CST/CDT)</option>
-                    <option value="America/Los_Angeles">US West (PST/PDT)</option>
-                    <option value="Europe/London">UK (GMT/BST)</option>
-                    <option value="Asia/Dubai">UAE (GST)</option>
-                    <option value="Asia/Singapore">Singapore (SGT)</option>
-                    <option value="Australia/Sydney">Australia (AEST)</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-grid-2">
-                <div class="field">
-                  <label for="set-grace-mins">Overdue Grace (mins)</label>
-                  <input type="number" id="set-grace-mins" class="input" min="15" max="360" value="90">
-                </div>
-                <div class="field">
-                  <label for="set-pulse-hour">Morning Pulse Hour</label>
-                  <select id="set-pulse-hour" class="select">
-                    <option value="7">07:00 AM</option>
-                    <option value="8">08:00 AM</option>
-                    <option value="9">09:00 AM</option>
-                    <option value="10" selected>10:00 AM</option>
-                    <option value="11">11:00 AM</option>
-                    <option value="12">12:00 PM</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <button type="submit" id="settings-submit" class="btn btn-primary btn-sm">Save Settings</button>
-              </div>
-            </form>
-
-            <div class="card" style="display:flex; flex-direction:column; gap:12px;">
-              <h3 style="margin:0;">Family Join Code &amp; Backup</h3>
-              <p class="meta-line" style="font-size:13px;">Share this Join Code with siblings, parents, or home attendant during Sign Up:</p>
-              <div class="code-box" id="settings-join-code" style="font-size:16px; font-weight:700; letter-spacing:0.12em;">--</div>
-              <div class="meta-line">Family ID: <code id="settings-family-id">--</code></div>
               <div class="row-actions">
-                <button type="button" class="btn btn-outline btn-sm" id="copy-family-id-btn">Copy Join Code</button>
-                <button type="button" class="btn btn-primary btn-sm" id="export-backup-btn">Download JSON Backup</button>
-              </div>
-              <div class="meta-line" style="margin-top:auto;">
-                Tip: Publish the updated <code>joinCodes</code> Firestore rule from <code>FIREBASE_SETUP_GUIDE.md</code> so family members can join automatically.
+                <button type="button" class="btn btn-outline btn-sm" id="open-travel-packer-btn">Travel Packer</button>
+                <span id="schedule-date-badge" class="badge badge-teal"></span>
               </div>
             </div>
-          </div>
-        </section>
 
-        <footer class="app-footer">
-          <span>CareBridge Family Health Hub</span>
-          <span>Made by <a href="https://itsairamkumar.com" target="_blank" rel="noopener noreferrer">Sairam</a></span>
-        </footer>
-      </main>
+            <div class="surface-card">
+              <div class="progress-meta">
+                <strong id="schedule-progress-label">0 of 0 doses logged</strong>
+                <span id="schedule-progress-pct" class="progress-pct">0%</span>
+              </div>
+              <div class="progress-track"><div id="schedule-progress-bar" class="progress-fill"></div></div>
+            </div>
+
+            <div id="schedule-overdue-banner" class="alert-banner" hidden></div>
+
+            <div class="slot-filter-row" id="schedule-slot-filters">
+              <button type="button" class="slot-chip active" data-slot-filter="ALL">All Slots</button>
+              <button type="button" class="slot-chip" data-slot-filter="morning">Morning</button>
+              <button type="button" class="slot-chip" data-slot-filter="afternoon">Afternoon</button>
+              <button type="button" class="slot-chip" data-slot-filter="night">Night</button>
+            </div>
+
+            <div id="schedule-groups" class="list-stack"></div>
+          </section>
+
+          <!-- VIEW 3: MEDICINES & REFILLS -->
+          <section id="view-medicines" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">INVENTORY &amp; REFILLS</p>
+                <h2 class="section-title">Medicines &amp; Stock</h2>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-emerald btn-sm" id="whatsapp-refill-btn">WhatsApp Refill Order</button>
+                <button type="button" class="cta-pill-dark cta-compact" id="add-medicine-btn">
+                  <span>Add Medicine</span>
+                  <span class="cta-circle-arrow" aria-hidden="true">+</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <input type="search" id="med-search-input" class="input" placeholder="Search medicine name, composition, or purpose...">
+              <select id="med-refill-filter" class="select" style="max-width:210px;">
+                <option value="ALL">All Stock Status</option>
+                <option value="LOW">Low Stock / Out of Stock</option>
+                <option value="OK">Sufficient Stock</option>
+              </select>
+            </div>
+
+            <div id="medicines-grid" class="cards-grid"></div>
+          </section>
+
+          <!-- VIEW 4: VITALS & CHARTS -->
+          <section id="view-vitals" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">LOGBOOK &amp; TRENDS</p>
+                <h2 class="section-title">Vitals &amp; Charts</h2>
+              </div>
+              <div class="row-actions">
+                <div class="slot-filter-row" id="vitals-range-pills">
+                  <button type="button" class="slot-chip" data-range="7">7d</button>
+                  <button type="button" class="slot-chip active" data-range="14">14d</button>
+                  <button type="button" class="slot-chip" data-range="30">30d</button>
+                  <button type="button" class="slot-chip" data-range="90">90d</button>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="export-vitals-csv-btn">Export CSV</button>
+                <button type="button" class="cta-pill-dark cta-compact" data-open-dialog="vital-dialog">
+                  <span>Log Vital</span>
+                  <span class="cta-circle-arrow" aria-hidden="true">+</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="surface-card">
+                <div class="card-head">
+                  <h3>Blood Pressure Trend</h3>
+                  <span class="badge">mmHg</span>
+                </div>
+                <div id="bp-chart-box" class="chart-box"></div>
+              </div>
+              <div class="surface-card">
+                <div class="card-head">
+                  <h3>Blood Sugar Trend</h3>
+                  <span class="badge">mg/dL</span>
+                </div>
+                <div id="sugar-chart-box" class="chart-box"></div>
+              </div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-head"><h3>Recorded Vitals History</h3></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th>Type</th>
+                      <th>Value</th>
+                      <th>Target Status</th>
+                      <th>Recorded</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="vitals-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 5: LAB REPORTS -->
+          <section id="view-reports" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">HEALTH RECORDS</p>
+                <h2 class="section-title">Lab Reports Vault</h2>
+              </div>
+              <button type="button" class="cta-pill-dark cta-compact" data-open-dialog="report-dialog">
+                <span>Add Report</span>
+                <span class="cta-circle-arrow" aria-hidden="true">+</span>
+              </button>
+            </div>
+
+            <div class="filter-bar">
+              <input type="search" id="report-search-input" class="input" placeholder="Search title, lab name, or notes...">
+              <select id="report-category-filter" class="select" style="max-width:210px;">
+                <option value="ALL">All Categories</option>
+                <option value="Blood Test">Blood Test</option>
+                <option value="Prescription">Prescription</option>
+                <option value="Scan / X-Ray">Scan / X-Ray</option>
+                <option value="ECG / Heart">ECG / Heart</option>
+                <option value="Discharge Summary">Discharge Summary</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <div id="reports-grid" class="cards-grid"></div>
+          </section>
+
+          <!-- VIEW 6: DOCTOR VISITS & WHO ADVISORIES -->
+          <section id="view-visits" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">CONSULTATIONS &amp; PREPARATION</p>
+                <h2 class="section-title">Doctor Visits &amp; Follow-Ups</h2>
+              </div>
+              <button type="button" class="cta-pill-dark cta-compact" id="add-visit-btn">
+                <span>Schedule Visit</span>
+                <span class="cta-circle-arrow" aria-hidden="true">+</span>
+              </button>
+            </div>
+
+            <div id="visits-grid" class="cards-grid"></div>
+
+            <div class="surface-card who-advisory-card">
+              <div class="card-head">
+                <div>
+                  <h3>Seasonal Health Advisories</h3>
+                  <div class="meta-line">Official WHO reference guides &mdash; informational only.</div>
+                </div>
+                <span id="who-sync-pill" class="badge">WHO &middot; Auto-sync</span>
+              </div>
+              <div id="who-grid" class="who-grid"></div>
+            </div>
+          </section>
+
+          <!-- VIEW 7: EMERGENCY HEALTH CARD & PRINT SUMMARIES -->
+          <section id="view-emergency" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">PRINT-READY A4 SUMMARIES</p>
+                <h2 class="section-title">Emergency Health Card</h2>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="cta-pill-dark cta-compact" id="print-emergency-btn">
+                  <span>Print Health Card</span>
+                  <span class="cta-circle-arrow" aria-hidden="true">&#8599;</span>
+                </button>
+                <button type="button" class="btn btn-teal btn-sm" id="print-doctor-summary-btn">Print 30-Day Doctor Summary</button>
+              </div>
+            </div>
+            <div id="emergency-cards-grid" class="cards-grid"></div>
+          </section>
+
+          <!-- VIEW 8: MEMBERS, TARGETS, SETTINGS & BACKUP -->
+          <section id="view-settings" class="view-section">
+            <div class="view-header">
+              <div>
+                <p class="eyebrow">CONFIGURATION &amp; PROFILES</p>
+                <h2 class="section-title">Members &amp; Family Settings</h2>
+              </div>
+              <button type="button" class="cta-pill-dark cta-compact" id="add-member-btn">
+                <span>Add Member Profile</span>
+                <span class="cta-circle-arrow" aria-hidden="true">+</span>
+              </button>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-head">
+                <div>
+                  <h3>Parent &amp; Member Profiles</h3>
+                  <div class="meta-line">Enter doctor-advised target numbers for neutral logbook comparisons.</div>
+                </div>
+              </div>
+              <div id="members-grid" class="cards-grid"></div>
+            </div>
+
+            <div class="two-col">
+              <form id="settings-form" class="surface-card" style="display:flex; flex-direction:column; gap:10px;">
+                <h3 style="margin:0 0 4px;">Hub &amp; Pharmacy Settings</h3>
+                <div class="field">
+                  <label for="set-family-name">Family Hub Name</label>
+                  <input type="text" id="set-family-name" class="input" placeholder="e.g. Mehta Family Care Hub">
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="set-emerg-name">Primary Caregiver Name</label>
+                    <input type="text" id="set-emerg-name" class="input">
+                  </div>
+                  <div class="field">
+                    <label for="set-emerg-phone">Primary Caregiver Phone</label>
+                    <input type="tel" id="set-emerg-phone" class="input" placeholder="+919876543210">
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="set-pharmacy-name">Local Pharmacy Name</label>
+                    <input type="text" id="set-pharmacy-name" class="input">
+                  </div>
+                  <div class="field">
+                    <label for="set-pharmacy-wa">Pharmacy WhatsApp</label>
+                    <input type="text" id="set-pharmacy-wa" class="input" placeholder="919876543210">
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="set-parents-city">Parents&rsquo; City (Weather)</label>
+                    <input type="text" id="set-parents-city" class="input" placeholder="e.g. Pune, Mumbai, Bhubaneswar">
+                  </div>
+                  <div class="field">
+                    <label for="set-caregiver-tz">Your Timezone (Dual Clock)</label>
+                    <select id="set-caregiver-tz" class="select">
+                      <option value="Asia/Kolkata">India (IST)</option>
+                      <option value="America/New_York">US East (EST/EDT)</option>
+                      <option value="America/Chicago">US Central (CST/CDT)</option>
+                      <option value="America/Los_Angeles">US West (PST/PDT)</option>
+                      <option value="Europe/London">UK (GMT/BST)</option>
+                      <option value="Asia/Dubai">UAE (GST)</option>
+                      <option value="Asia/Singapore">Singapore (SGT)</option>
+                      <option value="Australia/Sydney">Australia (AEST)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="set-grace-mins">Overdue Grace (mins)</label>
+                    <input type="number" id="set-grace-mins" class="input" min="15" max="360" value="90">
+                  </div>
+                  <div class="field">
+                    <label for="set-pulse-hour">Morning Pulse Hour</label>
+                    <select id="set-pulse-hour" class="select">
+                      <option value="7">07:00 AM</option>
+                      <option value="8">08:00 AM</option>
+                      <option value="9">09:00 AM</option>
+                      <option value="10" selected>10:00 AM</option>
+                      <option value="11">11:00 AM</option>
+                      <option value="12">12:00 PM</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <button type="submit" id="settings-submit" class="btn btn-dark btn-sm">Save Settings</button>
+                </div>
+              </form>
+
+              <div class="surface-card" style="display:flex; flex-direction:column; gap:12px;">
+                <h3 style="margin:0;">Family Join Code &amp; Backup</h3>
+                <p class="meta-line" style="font-size:13px;">Share this Join Code with siblings, parents, or home attendant during Sign Up:</p>
+                <div class="code-box" id="settings-join-code" style="font-size:17px; font-weight:700; letter-spacing:0.12em;">--</div>
+                <div class="meta-line">Family ID: <code id="settings-family-id">--</code></div>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="copy-family-id-btn">Copy Join Code</button>
+                  <button type="button" class="btn btn-dark btn-sm" id="export-backup-btn">Download JSON Backup</button>
+                </div>
+                <div class="meta-line" style="margin-top:auto;">
+                  All records sync privately inside Cloud Firestore under your isolated family workspace.
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer class="app-footer">
+            <span>CareBridge Family Health Hub</span>
+            <span>Made by <a href="https://itsairamkumar.com" target="_blank" rel="noopener noreferrer">Sairam</a></span>
+          </footer>
+        </main>
+      </div>
     </div>
 
     <!-- Mobile Bottom Navigation -->
@@ -610,19 +674,19 @@
       </button>
       <button type="button" class="mb-btn" data-view="settings">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83"/></svg>
-        More
+        Setup
       </button>
     </nav>
   </div>
 
   <!-- =====================================================================
-       DEDICATED SENIOR PARENT MODE (SIMPLIFIED, LARGE TAP TARGETS)
+       DEDICATED SENIOR PARENT MODE (SIMPLIFIED, EXTRA-LARGE TAP TARGETS)
        ===================================================================== -->
   <div id="senior-mode-view" class="senior-mode" hidden>
     <div class="senior-container">
       <header class="senior-header">
         <div>
-          <p id="senior-greeting" class="section-eyebrow">Good Morning</p>
+          <p id="senior-greeting" class="eyebrow">Good Morning</p>
           <h1 id="senior-heading" class="senior-title">Daily Medicines</h1>
         </div>
         <div class="row-actions">
@@ -673,8 +737,6 @@
   <!-- =====================================================================
        MODALS
        ===================================================================== -->
-
-  <!-- Add / Edit Member Profile Modal -->
   <dialog id="member-dialog" class="cb-dialog modal-lg">
     <form id="member-form" method="dialog">
       <div class="dialog-head">
@@ -701,12 +763,11 @@
       </div>
       <div class="dialog-foot">
         <button type="button" class="btn btn-outline btn-sm" data-close-dialog="member-dialog">Cancel</button>
-        <button type="submit" id="member-submit" class="btn btn-primary btn-sm">Save Profile</button>
+        <button type="submit" id="member-submit" class="btn btn-dark btn-sm">Save Profile</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Add / Edit Medicine Modal (with Visual Pill SVG Preview) -->
   <dialog id="medicine-dialog" class="cb-dialog modal-lg">
     <form id="medicine-form" method="dialog">
       <div class="dialog-head">
@@ -771,12 +832,11 @@
       </div>
       <div class="dialog-foot">
         <button type="button" class="btn btn-outline btn-sm" data-close-dialog="medicine-dialog">Cancel</button>
-        <button type="submit" id="medicine-submit" class="btn btn-primary btn-sm">Save Medicine</button>
+        <button type="submit" id="medicine-submit" class="btn btn-dark btn-sm">Save Medicine</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Quick Restock Modal -->
   <dialog id="stock-dialog" class="cb-dialog">
     <form id="stock-form" method="dialog">
       <div class="dialog-head">
@@ -800,7 +860,6 @@
     </form>
   </dialog>
 
-  <!-- Log Vital Modal -->
   <dialog id="vital-dialog" class="cb-dialog">
     <form id="vital-form" method="dialog">
       <div class="dialog-head">
@@ -836,12 +895,11 @@
       </div>
       <div class="dialog-foot">
         <button type="button" class="btn btn-outline btn-sm" data-close-dialog="vital-dialog">Cancel</button>
-        <button type="submit" id="vital-submit" class="btn btn-primary btn-sm">Save Reading</button>
+        <button type="submit" id="vital-submit" class="btn btn-dark btn-sm">Save Reading</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Add Lab Report Modal -->
   <dialog id="report-dialog" class="cb-dialog">
     <form id="report-form" method="dialog">
       <div class="dialog-head">
@@ -871,12 +929,11 @@
       </div>
       <div class="dialog-foot">
         <button type="button" class="btn btn-outline btn-sm" data-close-dialog="report-dialog">Cancel</button>
-        <button type="submit" id="report-submit" class="btn btn-primary btn-sm">Save Report</button>
+        <button type="submit" id="report-submit" class="btn btn-dark btn-sm">Save Report</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Add / Edit Doctor Visit Modal -->
   <dialog id="visit-dialog" class="cb-dialog modal-lg">
     <form id="visit-form" method="dialog">
       <div class="dialog-head">
@@ -907,12 +964,11 @@
       </div>
       <div class="dialog-foot">
         <button type="button" class="btn btn-outline btn-sm" data-close-dialog="visit-dialog">Cancel</button>
-        <button type="submit" id="visit-submit" class="btn btn-primary btn-sm">Save Visit</button>
+        <button type="submit" id="visit-submit" class="btn btn-dark btn-sm">Save Visit</button>
       </div>
     </form>
   </dialog>
 
-  <!-- Travel Pill-Box Packer Modal -->
   <dialog id="travel-dialog" class="cb-dialog modal-lg">
     <div class="dialog-head">
       <h3>Festival / Travel Pill-Box Packer</h3>
@@ -927,13 +983,11 @@
     </div>
     <div class="dialog-foot">
       <button type="button" class="btn btn-outline btn-sm" data-close-dialog="travel-dialog">Close</button>
-      <button type="button" class="btn btn-primary btn-sm" id="tp-print-btn">Print Packing List</button>
+      <button type="button" class="btn btn-dark btn-sm" id="tp-print-btn">Print Packing List</button>
     </div>
   </dialog>
 
-  <!-- Dedicated A4 Print Containers -->
   <div id="print-sheet" class="print-sheet" aria-hidden="true"></div>
-
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script type="module" src="./js/app.js"></script>

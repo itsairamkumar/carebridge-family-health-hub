@@ -708,12 +708,12 @@ function renderOverview() {
                 <div class="routine-avatar ${idx % 2 === 1 ? 'alt' : ''}">${escapeHtml(getInitials(m.name))}</div>
                 <div><strong style="font-size:13.5px;">${escapeHtml(m.relation)} &middot; ${escapeHtml(m.name)}</strong><div class="meta-line">Today&rsquo;s routine</div></div>
               </div>
-              <span class="badge ${streak > 0 ? 'badge-indigo' : ''}">${streak}d streak</span>
+              <span class="badge ${streak > 0 ? 'badge-indigo' : ''}">${streak} day${streak === 1 ? '' : 's'} streak</span>
             </div>
             <div class="routine-metrics">
-              <div class="routine-stat">Water<strong>${Number(r.waterGlasses || 0)} / 8 glasses</strong></div>
-              <div class="routine-stat">Walk<strong>${Number(r.walkMinutes || 0)} mins</strong></div>
-              <div class="routine-stat">Meals<strong>${mealsDone} / 4 logged</strong></div>
+              <div class="routine-stat">Water<strong>${Number(r.waterGlasses || 0)} / 8 glasses</strong><div class="routine-mini-bar"><span style="width:${Math.min(100, Math.round((Number(r.waterGlasses || 0) / 8) * 100))}%;"></span></div></div>
+              <div class="routine-stat">Walk<strong>${Number(r.walkMinutes || 0)} mins</strong><div class="routine-mini-bar"><span style="width:${Math.min(100, Math.round((Number(r.walkMinutes || 0) / 30) * 100))}%; background:#1C1C1E;"></span></div></div>
+              <div class="routine-stat">Meals<strong>${mealsDone} / 4 logged</strong><div class="routine-mini-bar"><span style="width:${Math.min(100, Math.round((mealsDone / 4) * 100))}%; background:#059669;"></span></div></div>
               <div class="routine-stat">Sleep &amp; Mood<strong>${escapeHtml(r.sleepQuality || '—')} &middot; ${escapeHtml(r.mood || '—')}</strong></div>
             </div>
           </div>`;
@@ -1512,6 +1512,7 @@ function setupPWA() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
+  // Button style classes matched to original UI
   const toggle = (v) => document.querySelectorAll('.pwa-install-btn').forEach((b) => { b.hidden = !v; });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); state.deferredInstallPrompt = e; toggle(true); });
   window.addEventListener('appinstalled', () => { state.deferredInstallPrompt = null; toggle(false); showToast('App installed!', 'success'); });
