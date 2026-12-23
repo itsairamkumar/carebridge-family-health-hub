@@ -11,25 +11,25 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
-  <title>CareBridge Family Health Hub — Medicine, Refill &amp; Vitals Tracker</title>
+  <title>CareBridge Family Health Hub and Medicine Tracker for Parents</title>
+  <meta name="description" content="Stay connected to your parents' daily health from anywhere. Track medicines, refill dates, vitals, and lab reports easily in one simple family health hub.">
+  <meta name="keywords" content="family health hub, medicine tracker for parents, aging parents care app, remote medication tracking, health vitals tracker, lab report organizer, family health PWA, CareBridge">
   <link rel="canonical" href="https://itsairamkumar.github.io/carebridge-family-health-hub/">
-  <meta name="description" content="CareBridge Family Health Hub is a free, private family organizer for daily medicines, smart refill reminders, BP and blood sugar charts, lab reports, and doctor visits — with Senior Parent Mode and real-time multi-family sync.">
-  <meta name="keywords" content="family health tracker, medicine reminder app, pill tracker for parents, blood pressure logbook, sugar tracker, senior parent mode, family health hub, refill alert PWA">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="robots" content="index, follow">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <meta name="author" content="Sairam">
+  <meta name="author" content="A Sairam Kumar Patro">
   <meta name="google-site-verification" content="Hl1R7sA4qNuKbiUZqoTCDH1GEw-UDAUcf--UtyGV0Is" />
-  <meta property="og:title" content="CareBridge Family Health Hub — Medicine, Refill &amp; Vitals Tracker">
-  <meta property="og:description" content="Private family organizer for daily medicines, refill alerts, BP and sugar logs, lab reports, and doctor visits — with Senior Parent Mode and live multi-device sync.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://itsairamkumar.github.io/carebridge-family-health-hub/">
-  <meta property="og:site_name" content="CareBridge Family Health Hub">
-  <meta property="og:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/icon.svg">
-  <meta property="og:locale" content="en_IN">
-  <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="CareBridge Family Health Hub">
-  <meta name="twitter:description" content="Private family medicine, refill, vitals, lab reports, and doctor visit organizer with Senior Parent Mode.">
-  <meta name="twitter:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/icon.svg">
+  <meta property="og:title" content="CareBridge Family Health Hub and Medicine Tracker for Parents">
+  <meta property="og:description" content="Stay connected to your parents' daily health from anywhere. Track medicines, refill dates, vitals, and lab reports easily in one simple family health hub.">
+  <meta property="og:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/assets/og-banner.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="CareBridge Family Health Hub and Medicine Tracker for Parents">
+  <meta name="twitter:description" content="Stay connected to your parents' daily health from anywhere. Track medicines, refill dates, vitals, and lab reports easily in one simple family health hub.">
+  <meta name="twitter:image" content="https://itsairamkumar.github.io/carebridge-family-health-hub/assets/og-banner.jpg">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -37,28 +37,13 @@
     "name": "CareBridge Family Health Hub",
     "url": "https://itsairamkumar.github.io/carebridge-family-health-hub/",
     "applicationCategory": "HealthApplication",
-    "operatingSystem": "Web, Android, iOS",
-    "description": "A private, multi-family organizer for daily medicine schedules, refill alerts, blood pressure and sugar logs, private lab report vault, doctor visits, and Senior Parent Mode.",
+    "operatingSystem": "Any",
+    "description": "A free Progressive Web App built for families living apart to track daily medicines, refill dates, health vitals, and lab reports comfortably.",
     "offers": {
       "@type": "Offer",
       "price": "0",
       "priceCurrency": "INR"
-    },
-    "author": {
-      "@type": "Person",
-      "name": "Sairam",
-      "url": "https://itsairamkumar.com"
-    },
-    "featureList": [
-      "Daily 4-slot medicine checklist (Morning, Afternoon, Evening, Night)",
-      "Visual pill identification and smart refill alerts",
-      "Blood pressure, pulse, blood sugar, SpO2, temperature, and weight charts",
-      "Private lab reports and prescription vault",
-      "Dedicated Senior Parent Mode with daily wellness routine tracking",
-      "4-role RBAC (Admin, Co-Caregiver, Parent, Attendant) with Family Join Codes",
-      "Print-ready Emergency Health Card, 30-Day Doctor Summary, and Travel Pill Packer",
-      "Installable Progressive Web App (PWA)"
-    ]
+    }
   }
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -97,7 +82,7 @@
             <span class="accent-serif">In One Place</span>
           </h1>
           <p class="login-subtitle">
-            Real-time daily medicines, smart refill reminders, BP &amp; sugar charts, private lab reports vault, and doctor visits — isolated per family.
+            Stay connected to your parents&rsquo; daily health from anywhere. Track medicines, refill dates, vitals, and lab reports easily in one calm, private family space.
           </p>
         </div>
 
@@ -391,10 +376,10 @@
             <div class="hero-stage">
               <div class="hero-left">
                 <p class="eyebrow">DAILY LOG</p>
-                <h1 class="display-title">
+                <h2 class="display-title">
                   Parents&rsquo; Care<br>
                   <span class="accent-serif">At a Glance</span>
-                </h1>
+                </h2>
                 <p class="hero-copy" id="dashboard-hero-copy">
                   Today&rsquo;s medicines, upcoming refills, logged vitals, and check-ins synced live across your family.
                 </p>
@@ -720,7 +705,7 @@
               <div class="who-card-head">
                 <div>
                   <h3>Seasonal Health Advisories</h3>
-                  <p class="helper-text">Official WHO reference guides &mdash; informational only.</p>
+                  <p class="helper-text">Official WHO reference guides, shared for general awareness only.</p>
                 </div>
                 <span id="health-feed-updated-pill" class="pill-tag">WHO &middot; Auto-sync</span>
               </div>
@@ -981,14 +966,14 @@
                   <div class="field-group span-2">
                     <label for="set-caregiver-tz" class="field-label">Your Timezone (Dual Timezone Smart Clock)</label>
                     <select id="set-caregiver-tz" class="field-select">
-                      <option value="Asia/Kolkata">India (IST — Asia/Kolkata)</option>
-                      <option value="America/New_York">US East (EST/EDT — America/New_York)</option>
-                      <option value="America/Chicago">US Central (CST/CDT — America/Chicago)</option>
-                      <option value="America/Los_Angeles">US West (PST/PDT — America/Los_Angeles)</option>
-                      <option value="Europe/London">UK (GMT/BST — Europe/London)</option>
-                      <option value="Asia/Dubai">UAE (GST — Asia/Dubai)</option>
-                      <option value="Asia/Singapore">Singapore (SGT — Asia/Singapore)</option>
-                      <option value="Australia/Sydney">Australia (AEST — Australia/Sydney)</option>
+                      <option value="Asia/Kolkata">India (IST, Asia/Kolkata)</option>
+                      <option value="America/New_York">US East (EST/EDT, America/New_York)</option>
+                      <option value="America/Chicago">US Central (CST/CDT, America/Chicago)</option>
+                      <option value="America/Los_Angeles">US West (PST/PDT, America/Los_Angeles)</option>
+                      <option value="Europe/London">UK (GMT/BST, Europe/London)</option>
+                      <option value="Asia/Dubai">UAE (GST, Asia/Dubai)</option>
+                      <option value="Asia/Singapore">Singapore (SGT, Asia/Singapore)</option>
+                      <option value="Australia/Sydney">Australia (AEST, Australia/Sydney)</option>
                     </select>
                   </div>
                 </div>
@@ -1044,7 +1029,7 @@
       <header class="senior-header">
         <div>
           <p id="senior-greeting" class="senior-greeting">GOOD MORNING</p>
-          <h1 id="senior-parent-heading" class="senior-title">Daily Care</h1>
+          <h2 id="senior-parent-heading" class="senior-title">Daily Care</h2>
         </div>
         <div class="senior-header-actions">
           <div id="senior-parent-tabs" class="senior-parent-tabs"></div>
@@ -1395,7 +1380,7 @@
             <textarea id="rep-notes" class="field-textarea" rows="2" placeholder="Optional filing note for the family"></textarea>
           </div>
           <div class="field-group span-2">
-            <label for="rep-file" class="field-label">PDF or Phone Photo (JPG/PNG/WebP &mdash; auto-compressed)</label>
+            <label for="rep-file" class="field-label">PDF or Phone Photo (JPG, PNG, or WebP, automatically compressed)</label>
             <div class="dropzone" id="report-dropzone">
               <input type="file" id="rep-file" accept=".pdf,image/jpeg,image/png,image/webp">
               <p id="rep-file-status" class="helper-text mt-2">Choose a PDF or image (max ~4.2 MB after compression). Stored privately inside your family&rsquo;s Firestore vault.</p>

@@ -1,5 +1,3 @@
-# CareBridge Family Health Hub - robots.txt
 User-agent: *
 Allow: /
-
 Sitemap: https://itsairamkumar.github.io/carebridge-family-health-hub/sitemap.xml

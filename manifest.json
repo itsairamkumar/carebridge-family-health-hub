@@ -1,7 +1,7 @@
 {
   "name": "CareBridge Family Health Hub",
   "short_name": "CareBridge",
-  "description": "Private real-time family organizer for daily medicines, refill alerts, dose logs, vitals, and lab reports.",
+  "description": "Stay connected to your parents' daily health from anywhere by tracking medicines, refills, vitals, and lab reports in one place.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
